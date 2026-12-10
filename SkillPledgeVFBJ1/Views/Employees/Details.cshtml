@@ -9,10 +9,16 @@
         <h1>@Model.FirstName @Model.LastName</h1>
         <p class="text-muted">@Model.Department</p>
     </div>
-    @if (Model.IsManager)
-    {
-        <span class="badge text-bg-primary">Manager</span>
-    }
+    <div class="d-flex align-items-start gap-2">
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary">+ Log Working Hours</a>
+        }
+        @if (Model.IsManager)
+        {
+            <span class="badge text-bg-primary">Manager</span>
+        }
+    </div>
 </div>
 
 <section class="card mb-4">

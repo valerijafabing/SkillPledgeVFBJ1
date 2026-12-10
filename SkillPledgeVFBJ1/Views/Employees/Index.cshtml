@@ -8,7 +8,13 @@
         <h1>Employees</h1>
         <p class="text-muted mb-0">Meet the people behind WorkPulse.</p>
     </div>
-    <span class="badge text-bg-secondary">@Model.Count employees</span>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge text-bg-secondary">@Model.Count employees</span>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary">+ Log Working Hours</a>
+        }
+    </div>
 </div>
 
 @if (Model.Count == 0)

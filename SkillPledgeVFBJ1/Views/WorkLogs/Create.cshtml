@@ -1,0 +1,17 @@
+@model WorkLogFormViewModel
+@{
+    ViewData["Title"] = "Log working hours";
+}
+
+<h1>Log working hours</h1>
+
+<form asp-action="Create" method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <partial name="_WorkLogForm" model="Model" />
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a asp-controller="Employees" asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
