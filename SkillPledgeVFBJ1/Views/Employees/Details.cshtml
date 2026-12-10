@@ -63,7 +63,20 @@
 </section>
 
 <section>
-    <h2 class="h4">Leave requests</h2>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Leave requests</h2>
+        <div class="d-flex gap-2">
+            @if (ViewData["CurrentUserId"] as string == Model.UserId)
+            {
+                <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request annual leave</a>
+                <a asp-controller="LeaveRequests" asp-action="Index" class="btn btn-outline-primary btn-sm">My leave requests</a>
+            }
+            else if (User.IsInRole("Manager"))
+            {
+                <a asp-controller="LeaveRequests" asp-action="Index" class="btn btn-outline-primary btn-sm">Manage leave requests</a>
+            }
+        </div>
+    </div>
     @if (Model.LeaveRequests.Count == 0)
     {
         <p class="text-muted">No leave requests yet.</p>
