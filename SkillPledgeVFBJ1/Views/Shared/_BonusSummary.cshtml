@@ -1,11 +1,10 @@
-@model SkillPledgeVFBJ1.Models.EmployeeProfile
+@model SkillPledgeVFBJ1.Models.Employee
 @using System.Globalization
 @{
     var currentMonth = DateOnly.FromDateTime(DateTime.Today);
-    var monthlyHours = Model.WorkLogs
+    var overtimeHours = Model.WorkLogs
         .Where(log => log.Date.Year == currentMonth.Year && log.Date.Month == currentMonth.Month)
-        .Sum(log => (log.EndTime - log.StartTime).TotalHours);
-    var overtimeHours = Math.Max(0, monthlyHours - 160);
+        .Sum(log => log.CalculateOvertimeHours());
 }
 
 <section class="border rounded p-3 mb-3">

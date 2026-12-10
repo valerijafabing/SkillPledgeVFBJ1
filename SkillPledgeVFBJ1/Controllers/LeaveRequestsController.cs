@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Models;
@@ -18,7 +19,8 @@ public class LeaveRequestsController(
     {
         var requests = context.LeaveRequests
             .AsNoTracking()
-            .Include(request => request.EmployeeProfile)
+            .Include(request => request.Employee)
+            .Include(request => request.LeaveType)
             .AsQueryable();
 
         if (!User.IsInRole("Manager"))
@@ -29,7 +31,7 @@ public class LeaveRequestsController(
                 return Challenge();
             }
 
-            requests = requests.Where(request => request.EmployeeProfile.UserId == user.Id);
+            requests = requests.Where(request => request.Employee.UserId == user.Id);
         }
 
         return View(await requests
@@ -46,14 +48,17 @@ public class LeaveRequestsController(
             return Challenge();
         }
 
-        var employeeProfileExists = await context.EmployeeProfiles
-            .AnyAsync(profile => profile.UserId == user.Id);
-        if (!employeeProfileExists)
+        var employeeExists = await context.Employees
+            .AsNoTracking()
+            .AnyAsync(employee => employee.UserId == user.Id);
+        if (!employeeExists)
         {
             return NotFound();
         }
 
-        return View(new LeaveRequestFormViewModel());
+        var model = new LeaveRequestFormViewModel();
+        await PopulateLeaveTypesAsync(model);
+        return View(model);
     }
 
     [HttpPost]
@@ -61,18 +66,33 @@ public class LeaveRequestsController(
     public async Task<IActionResult> Create(LeaveRequestFormViewModel model)
     {
         AddDateRangeValidationError(model);
-
         if (!ModelState.IsValid)
         {
+            await PopulateLeaveTypesAsync(model);
             return View(model);
         }
 
         var startDate = model.StartDate!.Value;
         var endDate = model.EndDate!.Value;
-        var workingDaysCount = CountWeekdays(startDate, endDate);
-        AddWorkingDaysValidationError(model, workingDaysCount);
-        if (!ModelState.IsValid)
+        var workingDaysCount = LeaveRequest.CalculateWorkingDays(startDate, endDate);
+        if (workingDaysCount == 0)
         {
+            ModelState.AddModelError(
+                nameof(model.EndDate),
+                "Selected dates contain no working days (weekend only)");
+        }
+
+        var leaveType = await context.LeaveTypes
+            .AsNoTracking()
+            .SingleOrDefaultAsync(type => type.Id == model.LeaveTypeId);
+        if (leaveType is null)
+        {
+            ModelState.AddModelError(nameof(model.LeaveTypeId), "Select a valid leave type.");
+        }
+
+        if (!ModelState.IsValid || leaveType is null)
+        {
+            await PopulateLeaveTypesAsync(model);
             return View(model);
         }
 
@@ -82,26 +102,46 @@ public class LeaveRequestsController(
             return Challenge();
         }
 
-        var employeeProfile = await context.EmployeeProfiles
-            .SingleOrDefaultAsync(profile => profile.UserId == user.Id);
-        if (employeeProfile is null)
+        var employee = await context.Employees
+            .AsNoTracking()
+            .Include(item => item.LeaveRequests)
+                .ThenInclude(request => request.LeaveType)
+            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+        if (employee is null)
         {
             return NotFound();
         }
 
-        AddLeaveBalanceValidationError(model, workingDaysCount, employeeProfile);
+        if (await HasDepartmentOverlapAsync(employee.DepartmentId, startDate, endDate))
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "Someone in your department already has overlapping pending or approved leave.");
+        }
+
+        if (leaveType.DeductsFromVacation &&
+            workingDaysCount > employee.CalculateRemainingVacationDays())
+        {
+            ModelState.AddModelError(string.Empty, "Insufficient remaining annual leave days.");
+        }
+
         if (!ModelState.IsValid)
         {
+            await PopulateLeaveTypesAsync(model);
             return View(model);
         }
 
+        var requiresApproval = leaveType.RequiresApproval;
         context.LeaveRequests.Add(new LeaveRequest
         {
-            EmployeeProfileId = employeeProfile.Id,
+            EmployeeId = employee.Id,
+            LeaveTypeId = leaveType.Id,
             StartDate = startDate,
             EndDate = endDate,
             WorkingDaysCount = workingDaysCount,
-            Status = LeaveStatus.Pending
+            Reason = model.Reason,
+            Status = requiresApproval ? LeaveStatus.Pending : LeaveStatus.Approved,
+            ReviewedByUserId = requiresApproval ? null : user.Id
         });
 
         await context.SaveChangesAsync();
@@ -118,7 +158,12 @@ public class LeaveRequestsController(
         }
 
         var request = await context.LeaveRequests
-            .Include(leaveRequest => leaveRequest.EmployeeProfile)
+            .Include(leaveRequest => leaveRequest.Employee)
+                .ThenInclude(employee => employee.Department)
+            .Include(leaveRequest => leaveRequest.Employee)
+                .ThenInclude(employee => employee.LeaveRequests)
+                    .ThenInclude(existingRequest => existingRequest.LeaveType)
+            .Include(leaveRequest => leaveRequest.LeaveType)
             .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == id);
         if (request is null)
         {
@@ -131,9 +176,20 @@ public class LeaveRequestsController(
             return RedirectToAction(nameof(Index));
         }
 
-        if (!HasSufficientRemainingBalance(request.EmployeeProfile, request.WorkingDaysCount))
+        if (await HasDepartmentOverlapAsync(
+                request.Employee.DepartmentId,
+                request.StartDate,
+                request.EndDate,
+                request.Id))
         {
-            TempData["ErrorMessage"] = "Insufficient remaining annual leave days";
+            TempData["ErrorMessage"] = "Another pending or approved request overlaps these dates.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (request.LeaveType.DeductsFromVacation &&
+            request.WorkingDaysCount > request.Employee.CalculateRemainingVacationDays())
+        {
+            TempData["ErrorMessage"] = "Insufficient remaining annual leave days.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -143,7 +199,6 @@ public class LeaveRequestsController(
             return Challenge();
         }
 
-        request.EmployeeProfile.UsedLeaveDays += request.WorkingDaysCount;
         request.Status = LeaveStatus.Approved;
         request.ReviewedByUserId = user.Id;
 
@@ -193,7 +248,7 @@ public class LeaveRequestsController(
     public async Task<IActionResult> Withdraw(int id)
     {
         var request = await context.LeaveRequests
-            .Include(leaveRequest => leaveRequest.EmployeeProfile)
+            .Include(leaveRequest => leaveRequest.Employee)
             .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == id);
         if (request is null)
         {
@@ -206,7 +261,7 @@ public class LeaveRequestsController(
             return Challenge();
         }
 
-        if (request.EmployeeProfile.UserId != user.Id)
+        if (request.Employee.UserId != user.Id)
         {
             return Forbid();
         }
@@ -224,6 +279,33 @@ public class LeaveRequestsController(
         return RedirectToAction(nameof(Index));
     }
 
+    private async Task PopulateLeaveTypesAsync(LeaveRequestFormViewModel model)
+    {
+        model.LeaveTypes = await context.LeaveTypes
+            .AsNoTracking()
+            .OrderBy(type => type.Name)
+            .Select(type => new SelectListItem(
+                type.Name,
+                type.Id.ToString(),
+                type.Id == model.LeaveTypeId))
+            .ToListAsync();
+    }
+
+    private async Task<bool> HasDepartmentOverlapAsync(
+        int departmentId,
+        DateOnly startDate,
+        DateOnly endDate,
+        int? excludeRequestId = null)
+    {
+        var department = await context.Departments
+            .AsNoTracking()
+            .Include(item => item.Employees)
+                .ThenInclude(employee => employee.LeaveRequests)
+            .SingleAsync(item => item.Id == departmentId);
+
+        return department.HasOverlappingLeave(startDate, endDate, excludeRequestId);
+    }
+
     private void AddDateRangeValidationError(LeaveRequestFormViewModel model)
     {
         if (model.StartDate.HasValue &&
@@ -234,55 +316,5 @@ public class LeaveRequestsController(
                 nameof(model.EndDate),
                 "End date cannot be earlier than start date");
         }
-    }
-
-    private void AddWorkingDaysValidationError(
-        LeaveRequestFormViewModel model,
-        int workingDaysCount)
-    {
-        if (workingDaysCount == 0)
-        {
-            ModelState.AddModelError(
-                nameof(model.EndDate),
-                "Selected dates contain no working days (weekend only)");
-        }
-    }
-
-    private void AddLeaveBalanceValidationError(
-        LeaveRequestFormViewModel model,
-        int workingDaysCount,
-        EmployeeProfile employeeProfile)
-    {
-        if (!HasSufficientRemainingBalance(employeeProfile, workingDaysCount))
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "Insufficient remaining annual leave days");
-        }
-    }
-
-    private static bool HasSufficientRemainingBalance(
-        EmployeeProfile employeeProfile,
-        int workingDaysCount)
-    {
-        var remainingLeaveDays = employeeProfile.TotalLeaveDays - employeeProfile.UsedLeaveDays;
-        return workingDaysCount <= remainingLeaveDays;
-    }
-
-    private static int CountWeekdays(DateOnly startDate, DateOnly endDate)
-    {
-        var totalDays = endDate.DayNumber - startDate.DayNumber + 1;
-        var workingDays = totalDays / 7 * 5;
-
-        for (var offset = 0; offset < totalDays % 7; offset++)
-        {
-            var dayOfWeek = (DayOfWeek)(((int)startDate.DayOfWeek + offset) % 7);
-            if (dayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
-            {
-                workingDays++;
-            }
-        }
-
-        return workingDays;
     }
 }

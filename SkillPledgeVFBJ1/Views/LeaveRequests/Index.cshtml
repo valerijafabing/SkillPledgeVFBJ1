@@ -7,7 +7,7 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1>Leave requests</h1>
-    <a asp-action="Create" class="btn btn-primary">Request annual leave</a>
+    <a asp-action="Create" class="btn btn-primary">Request leave</a>
 </div>
 
 @if (TempData["ErrorMessage"] is string errorMessage)
@@ -33,24 +33,28 @@ else
                     {
                         <th>Employee</th>
                     }
+                    <th>Leave type</th>
                     <th>Dates</th>
                     <th>Working days</th>
                     <th>Status</th>
+                    <th>Reason</th>
                     <th></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var request in Model)
                 {
-                    var isOwner = request.EmployeeProfile.UserId == currentUserId;
+                    var isOwner = request.Employee.UserId == currentUserId;
                     <tr>
                         @if (isManager)
                         {
-                            <td>@request.EmployeeProfile.FirstName @request.EmployeeProfile.LastName</td>
+                            <td>@request.Employee.FirstName @request.Employee.LastName</td>
                         }
+                        <td>@request.LeaveType.Name</td>
                         <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                         <td>@request.WorkingDaysCount</td>
                         <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>
+                        <td>@(request.Reason ?? "—")</td>
                         <td class="text-nowrap">
                             @if (isManager && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
                             {

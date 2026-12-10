@@ -1,4 +1,4 @@
-@model IReadOnlyList<SkillPledgeVFBJ1.Models.EmployeeProfile>
+@model IReadOnlyList<SkillPledgeVFBJ1.Models.Employee>
 @{
     ViewData["Title"] = "Employees";
     var search = ViewData["Search"] as string ?? string.Empty;
@@ -63,7 +63,7 @@ else
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
                                 <h2 class="h5 mb-1">@employee.FirstName @employee.LastName</h2>
-                                <p class="text-muted mb-3">@employee.Department | @(employee.IsManager ? "Manager" : "Employee")</p>
+                                <p class="text-muted mb-3">@employee.Department.Name | @(employee.IsManager ? "Manager" : "Employee")</p>
                             </div>
                             @if (employee.IsManager)
                             {
@@ -71,7 +71,7 @@ else
                             }
                         </div>
                         <partial name="_LeaveProgress" model="employee" />
-                        <p class="mb-3"><strong>Total logged hours:</strong> @employee.WorkLogs.Sum(log => (log.EndTime - log.StartTime).TotalHours).ToString("0.##")</p>
+                        <p class="mb-3"><strong>Total logged hours:</strong> @employee.CalculateTotalWorkedHours().ToString("0.##")</p>
                         @if (employee.IsManager)
                         {
                             <p class="mb-3"><strong>Team size:</strong> @employee.TeamSize</p>

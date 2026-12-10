@@ -1,4 +1,4 @@
-@model SkillPledgeVFBJ1.Models.EmployeeProfile
+@model SkillPledgeVFBJ1.Models.Employee
 @{
     ViewData["Title"] = $"{Model.FirstName} {Model.LastName}";
 }
@@ -7,7 +7,7 @@
 <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
         <h1>@Model.FirstName @Model.LastName</h1>
-        <p class="text-muted">@Model.Department</p>
+        <p class="text-muted">@Model.Department.Name</p>
     </div>
     <div class="d-flex align-items-start gap-2">
         @if (User.Identity?.IsAuthenticated == true)
@@ -32,7 +32,7 @@
 
 <section class="mb-4">
     <h2 class="h4">Recent work logs</h2>
-    <p><strong>Total logged hours:</strong> @Model.WorkLogs.Sum(log => (log.EndTime - log.StartTime).TotalHours).ToString("0.##")</p>
+    <p><strong>Total logged hours:</strong> @Model.CalculateTotalWorkedHours().ToString("0.##")</p>
     @if (Model.WorkLogs.Count == 0)
     {
         <p class="text-muted">No work logs yet.</p>
@@ -70,7 +70,7 @@
         <div class="d-flex gap-2">
             @if (ViewData["CurrentUserId"] as string == Model.UserId)
             {
-                <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request annual leave</a>
+                <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request leave</a>
                 <a asp-controller="LeaveRequests" asp-action="Index" class="btn btn-outline-primary btn-sm">My leave requests</a>
             }
             else if (User.IsInRole("Manager"))
@@ -87,11 +87,12 @@
     {
         <div class="table-responsive">
             <table class="table table-striped">
-                <thead><tr><th>Dates</th><th>Working days</th><th>Status</th></tr></thead>
+                <thead><tr><th>Leave type</th><th>Dates</th><th>Working days</th><th>Status</th></tr></thead>
                 <tbody>
                     @foreach (var request in Model.LeaveRequests.OrderByDescending(request => request.StartDate))
                     {
                         <tr>
+                            <td>@request.LeaveType.Name</td>
                             <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                             <td>@request.WorkingDaysCount</td>
                             <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>

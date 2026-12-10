@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 
 namespace SkillPledgeVFBJ1.Data;
@@ -7,6 +8,7 @@ namespace SkillPledgeVFBJ1.Data;
 public static class DbSeeder
 {
     private const string DemoPassword = "Demo!2026";
+    private const string Dev2SyntheticOib = "22222222226";
 
     public static async Task SeedAsync(IServiceProvider services)
     {
@@ -18,41 +20,66 @@ public static class DbSeeder
 
         await context.Database.MigrateAsync();
 
-        var isDatabaseEmpty = !await context.Users.AnyAsync();
         await EnsureRoleAsync(roleManager, "Manager");
         await EnsureRoleAsync(roleManager, "Employee");
 
-        var manager = await EnsureDemoUserAsync(userManager, "manager@workpulse.local", "Manager", isDatabaseEmpty);
-        var employee = await EnsureDemoUserAsync(userManager, "employee@workpulse.local", "Employee", isDatabaseEmpty);
+        var engineering = await EnsureDepartmentAsync(context, "Software Engineering", "ENG");
+        await EnsureDepartmentAsync(context, "Finance & HR", "FIN");
+        var annualVacation = await EnsureLeaveTypeAsync(
+            context,
+            "Paid Annual Vacation",
+            deductsFromVacation: true);
+        await EnsureLeaveTypeAsync(context, "Sick Leave", deductsFromVacation: false);
+        await EnsureLeaveTypeAsync(context, "Paid Personal Leave", deductsFromVacation: false);
+        await EnsureLeaveTypeAsync(context, "Unpaid Leave", deductsFromVacation: false);
 
-        if (!isDatabaseEmpty)
-        {
-            return;
-        }
+        var managerUser = await EnsureDemoUserAsync(
+            userManager,
+            "manager@workpulse.local",
+            "Manager");
+        var dev1User = await EnsureDemoUserAsync(
+            userManager,
+            "dev1@workpulse.local",
+            "Employee");
+        var dev2User = await EnsureDemoUserAsync(
+            userManager,
+            "dev2@workpulse.local",
+            "Employee");
 
-        if (manager is null || employee is null)
-        {
-            throw new InvalidOperationException("Demo users could not be created for the empty database.");
-        }
+        var manager = await EnsureEmployeeAsync(
+            context,
+            managerUser,
+            "Maja",
+            "Kovač",
+            "65220720635",
+            engineering,
+            isManager: true,
+            totalVacationDays: 25);
+        var dev1 = await EnsureEmployeeAsync(
+            context,
+            dev1User,
+            "Dev",
+            "One",
+            "11111111119",
+            engineering,
+            isManager: false,
+            totalVacationDays: 22);
+        var dev2 = await EnsureEmployeeAsync(
+            context,
+            dev2User,
+            "Dev",
+            "Two",
+            Dev2SyntheticOib,
+            engineering,
+            isManager: false,
+            totalVacationDays: 20);
 
-        var managerProfile = CreateProfile(manager, "Maja", "Kovač", "12345678901", "Engineering", isManager: true, teamSize: 4);
-        var employeeProfile = CreateProfile(employee, "Luka", "Novak", "10987654321", "Engineering");
-        context.EmployeeProfiles.AddRange(managerProfile, employeeProfile);
-        await context.SaveChangesAsync();
-
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        context.WorkLogs.AddRange(
-            new WorkLog { EmployeeProfile = managerProfile, Date = today.AddDays(-2), StartTime = new TimeOnly(8, 30), EndTime = new TimeOnly(16, 30), Note = "Sprint planning" },
-            new WorkLog { EmployeeProfile = managerProfile, Date = today.AddDays(-1), StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(17, 0), Note = "Code review" },
-            new WorkLog { EmployeeProfile = employeeProfile, Date = today.AddDays(-2), StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(17, 0), Note = "Feature development" },
-            new WorkLog { EmployeeProfile = employeeProfile, Date = today.AddDays(-1), StartTime = new TimeOnly(8, 45), EndTime = new TimeOnly(16, 45), Note = "Testing and fixes" });
-        context.LeaveRequests.AddRange(
-            new LeaveRequest { EmployeeProfile = employeeProfile, StartDate = today.AddDays(14), EndDate = today.AddDays(16), WorkingDaysCount = 3 },
-            new LeaveRequest { EmployeeProfile = managerProfile, StartDate = today.AddDays(30), EndDate = today.AddDays(31), WorkingDaysCount = 2, Status = LeaveStatus.Approved, ReviewedByUserId = manager.Id });
-        await context.SaveChangesAsync();
+        await EnsureSampleDataAsync(context, manager, dev1, dev2, annualVacation);
     }
 
-    private static async Task EnsureRoleAsync(RoleManager<IdentityRole> roleManager, string roleName)
+    private static async Task EnsureRoleAsync(
+        RoleManager<IdentityRole> roleManager,
+        string roleName)
     {
         if (await roleManager.RoleExistsAsync(roleName))
         {
@@ -63,21 +90,68 @@ public static class DbSeeder
         EnsureSucceeded(result, $"creating role '{roleName}'");
     }
 
-    private static async Task<IdentityUser?> EnsureDemoUserAsync(
+    private static async Task<Department> EnsureDepartmentAsync(
+        ApplicationDbContext context,
+        string name,
+        string code)
+    {
+        var department = await context.Departments
+            .SingleOrDefaultAsync(item => item.Name == name);
+        if (department is null)
+        {
+            department = new Department { Name = name, Code = code };
+            context.Departments.Add(department);
+            await context.SaveChangesAsync();
+        }
+        else
+        {
+            department.Code = code;
+        }
+
+        return department;
+    }
+
+    private static async Task<LeaveType> EnsureLeaveTypeAsync(
+        ApplicationDbContext context,
+        string name,
+        bool deductsFromVacation)
+    {
+        var leaveType = await context.LeaveTypes
+            .SingleOrDefaultAsync(item => item.Name == name);
+        if (leaveType is null)
+        {
+            leaveType = new LeaveType
+            {
+                Name = name,
+                DeductsFromVacation = deductsFromVacation,
+                RequiresApproval = true
+            };
+            context.LeaveTypes.Add(leaveType);
+            await context.SaveChangesAsync();
+        }
+        else
+        {
+            leaveType.DeductsFromVacation = deductsFromVacation;
+            leaveType.RequiresApproval = true;
+        }
+
+        return leaveType;
+    }
+
+    private static async Task<IdentityUser> EnsureDemoUserAsync(
         UserManager<IdentityUser> userManager,
         string email,
-        string role,
-        bool createIfMissing)
+        string role)
     {
         var user = await userManager.FindByEmailAsync(email);
         if (user is null)
         {
-            if (!createIfMissing)
+            user = new IdentityUser
             {
-                return null;
-            }
-
-            user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true
+            };
             var createResult = await userManager.CreateAsync(user, DemoPassword);
             EnsureSucceeded(createResult, $"creating demo user '{email}'");
         }
@@ -96,25 +170,143 @@ public static class DbSeeder
         return user;
     }
 
-    private static EmployeeProfile CreateProfile(
+    private static async Task<Employee> EnsureEmployeeAsync(
+        ApplicationDbContext context,
         IdentityUser user,
         string firstName,
         string lastName,
         string oib,
-        string department,
-        bool isManager = false,
-        int teamSize = 0)
+        Department department,
+        bool isManager,
+        int totalVacationDays)
     {
-        return new EmployeeProfile
+        if (!OibValidator.IsValidOib(oib))
         {
-            UserId = user.Id,
-            FirstName = firstName,
-            LastName = lastName,
-            OIB = oib,
-            Department = department,
-            IsManager = isManager,
-            TeamSize = teamSize
-        };
+            throw new InvalidOperationException($"Demo OIB '{oib}' failed checksum validation.");
+        }
+
+        var employee = await context.Employees
+            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+        if (employee is null)
+        {
+            employee = new Employee { UserId = user.Id };
+            context.Employees.Add(employee);
+        }
+
+        employee.FirstName = firstName;
+        employee.LastName = lastName;
+        employee.OIB = oib;
+        employee.IsManager = isManager;
+        employee.TotalVacationDays = totalVacationDays;
+        employee.Department = department;
+
+        await context.SaveChangesAsync();
+        return employee;
+    }
+
+    private static async Task EnsureSampleDataAsync(
+        ApplicationDbContext context,
+        Employee manager,
+        Employee dev1,
+        Employee dev2,
+        LeaveType annualVacation)
+    {
+        await EnsureWorkLogAsync(
+            context,
+            manager,
+            new DateOnly(2026, 12, 8),
+            new TimeOnly(8, 30),
+            new TimeOnly(16, 30),
+            "Sprint planning");
+        await EnsureWorkLogAsync(
+            context,
+            dev1,
+            new DateOnly(2026, 12, 8),
+            new TimeOnly(8, 0),
+            new TimeOnly(18, 0),
+            "Ten-hour shift demonstrating overtime");
+        await EnsureWorkLogAsync(
+            context,
+            dev2,
+            new DateOnly(2026, 12, 9),
+            new TimeOnly(9, 0),
+            new TimeOnly(17, 0),
+            "Feature development");
+
+        await EnsureLeaveRequestAsync(
+            context,
+            dev1,
+            annualVacation,
+            new DateOnly(2027, 1, 11),
+            new DateOnly(2027, 1, 13),
+            LeaveStatus.Approved);
+        await EnsureLeaveRequestAsync(
+            context,
+            dev2,
+            annualVacation,
+            new DateOnly(2027, 2, 1),
+            new DateOnly(2027, 2, 3),
+            LeaveStatus.Pending);
+    }
+
+    private static async Task EnsureWorkLogAsync(
+        ApplicationDbContext context,
+        Employee employee,
+        DateOnly date,
+        TimeOnly startTime,
+        TimeOnly endTime,
+        string note)
+    {
+        var exists = await context.WorkLogs.AnyAsync(log =>
+            log.EmployeeId == employee.Id &&
+            log.Date == date &&
+            log.StartTime == startTime &&
+            log.EndTime == endTime &&
+            log.Note == note);
+        if (exists)
+        {
+            return;
+        }
+
+        context.WorkLogs.Add(new WorkLog
+        {
+            EmployeeId = employee.Id,
+            Date = date,
+            StartTime = startTime,
+            EndTime = endTime,
+            Note = note
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task EnsureLeaveRequestAsync(
+        ApplicationDbContext context,
+        Employee employee,
+        LeaveType leaveType,
+        DateOnly startDate,
+        DateOnly endDate,
+        LeaveStatus status)
+    {
+        var exists = await context.LeaveRequests.AnyAsync(request =>
+            request.EmployeeId == employee.Id &&
+            request.LeaveTypeId == leaveType.Id &&
+            request.StartDate == startDate &&
+            request.EndDate == endDate);
+        if (exists)
+        {
+            return;
+        }
+
+        context.LeaveRequests.Add(new LeaveRequest
+        {
+            EmployeeId = employee.Id,
+            LeaveTypeId = leaveType.Id,
+            StartDate = startDate,
+            EndDate = endDate,
+            WorkingDaysCount = LeaveRequest.CalculateWorkingDays(startDate, endDate),
+            Status = status
+        });
+        await context.SaveChangesAsync();
     }
 
     private static void EnsureSucceeded(IdentityResult result, string operation)
