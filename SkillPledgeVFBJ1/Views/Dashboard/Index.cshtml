@@ -1,0 +1,150 @@
+@model SkillPledgeVFBJ1.ViewModels.DashboardViewModel
+@{
+    ViewData["Title"] = "My WorkPulse";
+}
+
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h1>My WorkPulse</h1>
+        <p class="text-muted mb-0">@Model.Employee.FirstName @Model.Employee.LastName · @Model.Employee.Department.Name</p>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <section class="card h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Remaining Vacation Days</h2>
+                <p class="display-6 mb-3">@Model.RemainingVacationDays</p>
+                <partial name="_LeaveProgress" model="Model.Employee" />
+            </div>
+        </section>
+    </div>
+    <div class="col-md-4">
+        <section class="card h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Total Worked Hours</h2>
+                <p class="display-6 mb-0">@Model.TotalWorkedHours.ToString("0.##")</p>
+            </div>
+        </section>
+    </div>
+    <div class="col-md-4">
+        <section class="card h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Total Overtime Hours</h2>
+                <p class="display-6 mb-0">@Model.TotalOvertimeHours.ToString("0.##")</p>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">My Work Logs</h2>
+        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log working hours</a>
+    </div>
+    @if (Model.WorkLogs.Count == 0)
+    {
+        <p class="text-muted">No work logs yet. <a asp-controller="WorkLogs" asp-action="Create">Log your first shift</a>.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Check-in</th>
+                        <th>Check-out</th>
+                        <th>Duration</th>
+                        <th>Overtime hours</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.WorkLogs)
+                    {
+                        <tr>
+                            <td>@log.Date.ToString("yyyy-MM-dd")</td>
+                            <td>@log.StartTime.ToString("HH:mm")</td>
+                            <td>@log.EndTime.ToString("HH:mm")</td>
+                            <td>@log.CalculateDurationHours().ToString("0.##")</td>
+                            <td>@log.CalculateOvertimeHours().ToString("0.##")</td>
+                            <td class="text-nowrap">
+                                <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary btn-sm">Edit</a>
+                                <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-danger btn-sm">Delete</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">My Leave Requests</h2>
+        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request leave</a>
+    </div>
+    @if (Model.LeaveRequests.Count == 0)
+    {
+        <p class="text-muted">No leave requests yet. <a asp-controller="LeaveRequests" asp-action="Create">Request annual leave</a>.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Leave type</th>
+                        <th>Dates</th>
+                        <th>Working days</th>
+                        <th>Status</th>
+                        <th>Department availability</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var request in Model.LeaveRequests)
+                    {
+                        var hasOverlap = Model.Employee.Department.HasOverlappingLeave(
+                            request.StartDate,
+                            request.EndDate,
+                            request.Id);
+                        <tr>
+                            <td>@request.LeaveType.Name</td>
+                            <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
+                            <td>@request.WorkingDaysCount</td>
+                            <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>
+                            <td>
+                                @if (hasOverlap)
+                                {
+                                    <span class="badge text-bg-warning">Department overlap</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">No overlap</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                @if (request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
+                                {
+                                    <form asp-controller="LeaveRequests"
+                                          asp-action="Withdraw"
+                                          asp-route-id="@request.Id"
+                                          method="post"
+                                          class="d-inline"
+                                          onsubmit="return confirm('Withdraw this pending leave request?');">
+                                        <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Dashboard")" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Withdraw</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

@@ -245,7 +245,7 @@ public class LeaveRequestsController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Withdraw(int id)
+    public async Task<IActionResult> Withdraw(int id, string? returnUrl = null)
     {
         var request = await context.LeaveRequests
             .Include(leaveRequest => leaveRequest.Employee)
@@ -276,6 +276,11 @@ public class LeaveRequestsController(
         await context.SaveChangesAsync();
 
         TempData["StatusMessage"] = "Leave request withdrawn.";
+        if (Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl!);
+        }
+
         return RedirectToAction(nameof(Index));
     }
 
