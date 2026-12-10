@@ -68,6 +68,13 @@ namespace SkillPledgeVFBJ1.Controllers
             return View();
         }
 
+        [Route("Home/StatusCode/{code:int}")]
+        public IActionResult StatusCodePage(int code)
+        {
+            Response.StatusCode = code;
+            return View("StatusCode", code);
+        }
+
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error()
         {

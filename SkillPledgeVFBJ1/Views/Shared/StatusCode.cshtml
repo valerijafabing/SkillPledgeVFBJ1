@@ -1,0 +1,31 @@
+@model int
+
+@{
+    var title = Model == 404 ? "Page not found" : Model == 403 ? "Access denied" : "Something went wrong";
+    var message = Model switch
+    {
+        404 => "The page you are looking for could not be found.",
+        403 => "Access denied – you do not have permission for this action",
+        _ => $"We couldn't complete your request (status code {Model})."
+    };
+
+    ViewData["Title"] = title;
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-body text-center p-4">
+                <h1 class="h2 mb-3">@title</h1>
+                <p class="text-body-secondary mb-4">@message</p>
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Back to home page</a>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a class="btn btn-outline-primary" asp-controller="Employees" asp-action="Index">Employees directory</a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
