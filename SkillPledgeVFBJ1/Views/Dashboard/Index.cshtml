@@ -10,6 +10,40 @@
     </div>
 </div>
 
+<section class="card border-@(Model.ClockInStartedAt.HasValue ? "danger" : "success") border-2 mb-4" aria-labelledby="shift-clock-heading">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h2 class="h5 mb-2" id="shift-clock-heading">Shift clock</h2>
+            @if (Model.ClockMessage is not null)
+            {
+                <div class="alert @(Model.ClockMessageIsError ? "alert-danger" : "alert-success") mb-2" role="status">@Model.ClockMessage</div>
+            }
+            @if (Model.ClockInStartedAt.HasValue)
+            {
+                <p class="mb-1">Shift started at <strong>@Model.ClockInStartedAt.Value.ToString("HH:mm")</strong></p>
+                <p class="mb-0">Elapsed time: <strong id="elapsed-shift-time" data-started-at="@Model.ClockInStartedAtUnixMilliseconds">00:00:00</strong></p>
+            }
+            else
+            {
+                <p class="mb-1">Current local time: <strong id="live-clock">--:--:--</strong></p>
+                <p class="text-muted mb-0">Clock in to start tracking your shift.</p>
+            }
+        </div>
+        @if (Model.ClockInStartedAt.HasValue)
+        {
+            <form asp-controller="Dashboard" asp-action="ClockOut" method="post">
+                <button type="submit" class="btn btn-danger btn-lg">Clock Out &amp; Save Shift</button>
+            </form>
+        }
+        else
+        {
+            <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
+                <button type="submit" class="btn btn-success btn-lg">Clock In Now</button>
+            </form>
+        }
+    </div>
+</section>
+
 <div class="row g-3 mb-4">
     <div class="col-md-4">
         <section class="card h-100">
@@ -151,3 +185,35 @@
         </div>
     }
 </section>
+
+@section Scripts {
+    <script>
+        (() => {
+            const liveClock = document.getElementById("live-clock");
+            const elapsedTimer = document.getElementById("elapsed-shift-time");
+
+            const updateClock = () => {
+                if (liveClock) {
+                    liveClock.textContent = new Date().toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit",
+                        hour12: false
+                    });
+                }
+
+                if (elapsedTimer) {
+                    const startedAt = Number(elapsedTimer.dataset.startedAt);
+                    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+                    const hours = String(Math.floor(elapsedSeconds / 3600)).padStart(2, "0");
+                    const minutes = String(Math.floor((elapsedSeconds % 3600) / 60)).padStart(2, "0");
+                    const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+                    elapsedTimer.textContent = `${hours}:${minutes}:${seconds}`;
+                }
+            };
+
+            updateClock();
+            window.setInterval(updateClock, 1000);
+        })();
+    </script>
+}

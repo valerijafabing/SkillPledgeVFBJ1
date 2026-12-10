@@ -15,4 +15,12 @@ public class DashboardViewModel
     public double TotalWorkedHours { get; init; }
 
     public double TotalOvertimeHours { get; init; }
+
+    public DateTime? ClockInStartedAt { get; init; }
+
+    public long? ClockInStartedAtUnixMilliseconds { get; init; }
+
+    public string? ClockMessage { get; init; }
+
+    public bool ClockMessageIsError { get; init; }
 }
