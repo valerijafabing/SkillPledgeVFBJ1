@@ -21,6 +21,16 @@ body {
   margin-bottom: 60px;
 }
 
+.home-hero {
+  background: linear-gradient(135deg, #eef5ff, #f8f9fa);
+}
+
+.home-step,
+.home-stat {
+  border: 1px solid var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+}
+
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
   color: var(--bs-secondary-color);
   text-align: end;

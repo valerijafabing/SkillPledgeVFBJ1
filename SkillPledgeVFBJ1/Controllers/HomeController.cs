@@ -1,14 +1,66 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.ViewModels;
 using System.Diagnostics;
 
 namespace SkillPledgeVFBJ1.Controllers
 {
     public class HomeController : Controller
     {
-        public IActionResult Index()
+        private readonly ApplicationDbContext _context;
+
+        public HomeController(ApplicationDbContext context)
         {
-            return View();
+            _context = context;
+        }
+
+        public async Task<IActionResult> Index()
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var departments = await _context.Departments
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(department => department.Employees)
+                    .ThenInclude(employee => employee.WorkLogs)
+                .Include(department => department.Employees)
+                    .ThenInclude(employee => employee.LeaveRequests
+                        .Where(request =>
+                            request.EndDate >= today &&
+                            (request.Status == LeaveStatus.Pending ||
+                             request.Status == LeaveStatus.Approved)))
+                .OrderBy(department => department.Name)
+                .ToListAsync();
+
+            var employees = departments
+                .SelectMany(department => department.Employees)
+                .ToList();
+            var pendingLeaveRequests = await _context.LeaveRequests
+                .CountAsync(request => request.Status == LeaveStatus.Pending);
+
+            var model = new HomeViewModel
+            {
+                TotalEmployees = employees.Count,
+                TotalWorkedHours = employees.Sum(employee => employee.CalculateTotalWorkedHours()),
+                TotalOvertimeHours = employees.Sum(employee => employee.CalculateTotalOvertimeHours()),
+                PendingLeaveRequests = pendingLeaveRequests,
+                Departments = departments
+                    .Select(department => new DepartmentOverviewViewModel
+                    {
+                        Name = department.Name,
+                        EmployeeCount = department.Employees.Count,
+                        HasOverlappingLeave = department.Employees
+                            .SelectMany(employee => employee.LeaveRequests)
+                            .Any(request => department.HasOverlappingLeave(
+                                request.StartDate,
+                                request.EndDate,
+                                request.Id))
+                    })
+                    .ToList()
+            };
+
+            return View(model);
         }
 
         public IActionResult Privacy()
