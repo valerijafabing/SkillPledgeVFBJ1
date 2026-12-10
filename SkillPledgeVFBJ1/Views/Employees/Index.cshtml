@@ -2,8 +2,9 @@
 @{
     ViewData["Title"] = "Employees";
     var search = ViewData["Search"] as string ?? string.Empty;
-    var selectedRoleFilters = ViewData["RoleFilters"] as string[] ?? [];
-    var departments = ViewData["Departments"] as IReadOnlyList<string> ?? [];
+    var departmentId = ViewData["DepartmentId"] as int?;
+    var sort = ViewData["Sort"] as string ?? "name";
+    var departments = ViewData["Departments"] as IReadOnlyList<SkillPledgeVFBJ1.Models.Department> ?? [];
 }
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -21,26 +22,27 @@
 </div>
 
 <form asp-action="Index" method="get" class="row g-2 align-items-end mb-4">
-    <div class="col-md-5">
+    <div class="col-md-4">
         <label for="search" class="form-label">Search employees</label>
         <input id="search" name="search" value="@search" class="form-control" placeholder="Name or OIB" />
     </div>
-    <div class="col-md-5">
-        <label for="roleFilter" class="form-label">Role and department</label>
-        <select id="roleFilter" name="roleFilter" class="form-select" multiple>
-            <optgroup label="Role">
-                <option value="manager" selected="@(selectedRoleFilters.Contains("manager") ? "selected" : null)">Managers only</option>
-                <option value="employee" selected="@(selectedRoleFilters.Contains("employee") ? "selected" : null)">Employees only</option>
-            </optgroup>
-            <optgroup label="Department">
-                @foreach (var department in departments)
-                {
-                    var value = $"department:{department}";
-                    <option value="@value" selected="@(selectedRoleFilters.Contains(value) ? "selected" : null)">@department</option>
-                }
-            </optgroup>
+    <div class="col-md-3">
+        <label for="departmentId" class="form-label">Department</label>
+        <select id="departmentId" name="departmentId" class="form-select">
+            <option value="" selected="@(departmentId is null ? "selected" : null)">All departments</option>
+            @foreach (var department in departments)
+            {
+                <option value="@department.Id" selected="@(departmentId == department.Id ? "selected" : null)">@department.Name</option>
+            }
         </select>
-        <span class="form-text">Choose a role and/or department. Use Ctrl or Command to select multiple.</span>
+    </div>
+    <div class="col-md-3">
+        <label for="sort" class="form-label">Sort by</label>
+        <select id="sort" name="sort" class="form-select">
+            <option value="name" selected="@(sort == "name" ? "selected" : null)">Name (A–Z)</option>
+            <option value="vacation" selected="@(sort == "vacation" ? "selected" : null)">Least vacation left</option>
+            <option value="overtime" selected="@(sort == "overtime" ? "selected" : null)">Most overtime</option>
+        </select>
     </div>
     <div class="col-md-2 d-flex gap-2">
         <button type="submit" class="btn btn-primary">Filter</button>

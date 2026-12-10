@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -5,22 +6,17 @@ using SkillPledgeVFBJ1.Data;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
+[Authorize]
 public class EmployeesController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager) : Controller
 {
-    public async Task<IActionResult> Index(string? search, string[]? roleFilter)
+    public async Task<IActionResult> Index(string? search, int? departmentId, string sort = "name")
     {
-        var departmentOptions = await context.Departments
+        var departments = await context.Departments
             .AsNoTracking()
-            .Select(department => department.Name)
-            .OrderBy(department => department)
+            .OrderBy(department => department.Name)
             .ToListAsync();
-
-        var selectedRoleFilters = roleFilter ?? [];
-        var selectedDepartments = departmentOptions
-            .Where(department => selectedRoleFilters.Contains($"department:{department}"))
-            .ToArray();
 
         IQueryable<SkillPledgeVFBJ1.Models.Employee> employeeQuery = context.Employees
             .AsNoTracking()
@@ -38,27 +34,40 @@ public class EmployeesController(
                 profile.OIB.Contains(searchTerm));
         }
 
-        var managersOnly = selectedRoleFilters.Contains("manager");
-        var employeesOnly = selectedRoleFilters.Contains("employee");
-        if (managersOnly != employeesOnly)
+        if (departmentId.HasValue)
         {
-            employeeQuery = employeeQuery.Where(profile => profile.IsManager == managersOnly);
+            employeeQuery = employeeQuery.Where(employee => employee.DepartmentId == departmentId.Value);
         }
 
-        if (selectedDepartments.Length > 0)
+        var employees = await employeeQuery.ToListAsync();
+        var selectedSort = sort?.ToLowerInvariant() switch
         {
-            employeeQuery = employeeQuery.Where(employee =>
-                selectedDepartments.Contains(employee.Department.Name));
-        }
-
-        var employees = await employeeQuery
-            .OrderBy(profile => profile.LastName)
-            .ThenBy(profile => profile.FirstName)
-            .ToListAsync();
+            "vacation" => "vacation",
+            "overtime" => "overtime",
+            _ => "name"
+        };
+        employees = selectedSort switch
+        {
+            "vacation" => employees
+                .OrderBy(employee => employee.CalculateRemainingVacationDays())
+                .ThenBy(employee => employee.LastName)
+                .ThenBy(employee => employee.FirstName)
+                .ToList(),
+            "overtime" => employees
+                .OrderByDescending(employee => employee.CalculateTotalOvertimeHours())
+                .ThenBy(employee => employee.LastName)
+                .ThenBy(employee => employee.FirstName)
+                .ToList(),
+            _ => employees
+                .OrderBy(employee => employee.LastName)
+                .ThenBy(employee => employee.FirstName)
+                .ToList()
+        };
 
         ViewData["Search"] = search;
-        ViewData["RoleFilters"] = selectedRoleFilters;
-        ViewData["Departments"] = departmentOptions;
+        ViewData["DepartmentId"] = departmentId;
+        ViewData["Sort"] = selectedSort;
+        ViewData["Departments"] = departments;
 
         return View(employees);
     }
