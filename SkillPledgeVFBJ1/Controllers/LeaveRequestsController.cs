@@ -66,6 +66,14 @@ public class LeaveRequestsController(
     public async Task<IActionResult> Create(LeaveRequestFormViewModel model)
     {
         AddDateRangeValidationError(model);
+        if (model.StartDate.HasValue &&
+            model.StartDate.Value < DateOnly.FromDateTime(DateTime.Today))
+        {
+            ModelState.AddModelError(
+                nameof(model.StartDate),
+                "Leave start date cannot be in the past");
+        }
+
         if (!ModelState.IsValid)
         {
             await PopulateLeaveTypesAsync(model);
@@ -112,7 +120,13 @@ public class LeaveRequestsController(
             return NotFound();
         }
 
-        if (await HasDepartmentOverlapAsync(employee.DepartmentId, startDate, endDate))
+        if (employee.HasPersonalLeaveOverlap(startDate, endDate))
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "You already have a pending or approved leave request for these dates");
+        }
+        else if (await HasDepartmentOverlapAsync(employee.DepartmentId, startDate, endDate))
         {
             ModelState.AddModelError(
                 string.Empty,
@@ -176,13 +190,19 @@ public class LeaveRequestsController(
             return RedirectToAction(nameof(Index));
         }
 
-        if (await HasDepartmentOverlapAsync(
-                request.Employee.DepartmentId,
-                request.StartDate,
-                request.EndDate,
-                request.Id))
+        var hasApprovedDepartmentConflict = await context.LeaveRequests
+            .AsNoTracking()
+            .AnyAsync(otherRequest =>
+                otherRequest.Id != request.Id &&
+                otherRequest.EmployeeId != request.EmployeeId &&
+                otherRequest.Employee.DepartmentId == request.Employee.DepartmentId &&
+                otherRequest.Status == LeaveStatus.Approved &&
+                request.StartDate <= otherRequest.EndDate &&
+                request.EndDate >= otherRequest.StartDate);
+        if (hasApprovedDepartmentConflict)
         {
-            TempData["ErrorMessage"] = "Another pending or approved request overlaps these dates.";
+            TempData["ErrorMessage"] =
+                "Department conflict: another employee in this department is already on approved leave";
             return RedirectToAction(nameof(Index));
         }
 
@@ -299,8 +319,7 @@ public class LeaveRequestsController(
     private async Task<bool> HasDepartmentOverlapAsync(
         int departmentId,
         DateOnly startDate,
-        DateOnly endDate,
-        int? excludeRequestId = null)
+        DateOnly endDate)
     {
         var department = await context.Departments
             .AsNoTracking()
@@ -308,7 +327,7 @@ public class LeaveRequestsController(
                 .ThenInclude(employee => employee.LeaveRequests)
             .SingleAsync(item => item.Id == departmentId);
 
-        return department.HasOverlappingLeave(startDate, endDate, excludeRequestId);
+        return department.HasOverlappingLeave(startDate, endDate);
     }
 
     private void AddDateRangeValidationError(LeaveRequestFormViewModel model)

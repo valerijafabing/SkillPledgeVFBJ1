@@ -104,6 +104,7 @@ public class WorkLogsController(
     {
         var log = await context.WorkLogs
             .Include(workLog => workLog.Employee)
+                .ThenInclude(employee => employee.WorkLogs)
             .SingleOrDefaultAsync(workLog => workLog.Id == model.Id);
 
         if (log is null)
@@ -127,15 +128,7 @@ public class WorkLogsController(
         var startTime = model.StartTime!.Value;
         var endTime = model.EndTime!.Value;
 
-        var overlapsExistingLog = await context.WorkLogs
-            .AsNoTracking()
-            .AnyAsync(workLog =>
-            workLog.EmployeeId == log.EmployeeId &&
-            workLog.Date == date &&
-            workLog.Id != model.Id &&
-            startTime < workLog.EndTime &&
-            endTime > workLog.StartTime);
-        if (overlapsExistingLog)
+        if (log.Employee.HasShiftOverlap(date, startTime, endTime, model.Id))
         {
             ModelState.AddModelError(
                 string.Empty,
@@ -177,20 +170,14 @@ public class WorkLogsController(
 
         var employee = await context.Employees
             .AsNoTracking()
+            .Include(item => item.WorkLogs)
             .SingleOrDefaultAsync(item => item.UserId == user.Id);
         if (employee is null)
         {
             return NotFound();
         }
 
-        var overlapsExistingLog = await context.WorkLogs
-            .AsNoTracking()
-            .AnyAsync(log =>
-            log.EmployeeId == employee.Id &&
-            log.Date == date &&
-            startTime < log.EndTime &&
-            endTime > log.StartTime);
-        if (overlapsExistingLog)
+        if (employee.HasShiftOverlap(date, startTime, endTime))
         {
             ModelState.AddModelError(
                 string.Empty,
