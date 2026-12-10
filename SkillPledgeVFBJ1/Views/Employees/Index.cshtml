@@ -14,6 +14,10 @@
     </div>
     <div class="d-flex align-items-center gap-2">
         <span class="badge text-bg-secondary">@Model.Count employees</span>
+        @if (User.IsInRole("Manager"))
+        {
+            <a asp-action="ExportPayrollCsv" class="btn btn-outline-success">Export Payroll CSV</a>
+        }
         @if (User.Identity?.IsAuthenticated == true)
         {
             <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary">+ Log Working Hours</a>
