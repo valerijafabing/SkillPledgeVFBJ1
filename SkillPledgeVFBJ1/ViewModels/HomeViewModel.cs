@@ -1,16 +1,57 @@
+using SkillPledgeVFBJ1.Models;
+
 namespace SkillPledgeVFBJ1.ViewModels;
 
 public class HomeViewModel
 {
-    public int TotalEmployees { get; init; }
+    public IReadOnlyList<PendingLeaveApprovalViewModel> PendingLeaveApprovals { get; init; } = [];
 
-    public double TotalWorkedHours { get; init; }
-
-    public double TotalOvertimeHours { get; init; }
-
-    public int PendingLeaveRequests { get; init; }
+    public IReadOnlyList<DepartmentAbsenceGroupViewModel> AbsencesByDepartment { get; init; } = [];
 
     public IReadOnlyList<DepartmentOverviewViewModel> Departments { get; init; } = [];
+}
+
+public class PendingLeaveApprovalViewModel
+{
+    public int Id { get; init; }
+
+    public Employee Employee { get; init; } = null!;
+
+    public string DepartmentName { get; init; } = string.Empty;
+
+    public string LeaveTypeName { get; init; } = string.Empty;
+
+    public DateOnly StartDate { get; init; }
+
+    public DateOnly EndDate { get; init; }
+
+    public int WorkingDaysCount { get; init; }
+
+    public LeaveStatus Status { get; init; }
+
+    public bool HasDepartmentOverlap { get; init; }
+}
+
+public class DepartmentAbsenceGroupViewModel
+{
+    public string DepartmentName { get; init; } = string.Empty;
+
+    public IReadOnlyList<ApprovedAbsenceViewModel> Absences { get; init; } = [];
+}
+
+public class ApprovedAbsenceViewModel
+{
+    public string EmployeeName { get; init; } = string.Empty;
+
+    public string LeaveTypeName { get; init; } = string.Empty;
+
+    public DateOnly StartDate { get; init; }
+
+    public DateOnly EndDate { get; init; }
+
+    public int WorkingDaysCount { get; init; }
+
+    public LeaveStatus Status { get; init; }
 }
 
 public class DepartmentOverviewViewModel
@@ -19,5 +60,7 @@ public class DepartmentOverviewViewModel
 
     public int EmployeeCount { get; init; }
 
-    public bool HasOverlappingLeave { get; init; }
+    public bool HasCurrentLeaveOverlap { get; init; }
+
+    public double MonthlyOvertimeHours { get; init; }
 }

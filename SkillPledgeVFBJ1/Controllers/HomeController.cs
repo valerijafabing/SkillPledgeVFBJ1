@@ -18,54 +18,124 @@ namespace SkillPledgeVFBJ1.Controllers
 
         public async Task<IActionResult> Index()
         {
+            if (User.Identity?.IsAuthenticated != true)
+            {
+                return Redirect("/Identity/Account/Login");
+            }
+
+            if (User.IsInRole("Manager"))
+            {
+                var today = DateOnly.FromDateTime(DateTime.Today);
+                var monthStart = new DateOnly(today.Year, today.Month, 1);
+                var nextMonthStart = monthStart.AddMonths(1);
+                var absenceHorizon = today.AddDays(14);
+
+                var departments = await _context.Departments
+                    .AsNoTracking()
+                    .AsSplitQuery()
+                    .Include(department => department.Employees)
+                        .ThenInclude(employee => employee.WorkLogs
+                            .Where(workLog =>
+                                workLog.Date >= monthStart &&
+                                workLog.Date < nextMonthStart))
+                    .Include(department => department.Employees)
+                        .ThenInclude(employee => employee.LeaveRequests
+                            .Where(request =>
+                                request.Status == LeaveStatus.Pending ||
+                                request.Status == LeaveStatus.Approved))
+                            .ThenInclude(request => request.LeaveType)
+                    .OrderBy(department => department.Name)
+                    .ToListAsync();
+
+                var pendingApprovals = departments
+                    .SelectMany(department => department.Employees
+                        .SelectMany(employee => employee.LeaveRequests
+                            .Where(request => request.Status == LeaveStatus.Pending)
+                            .Select(request => new PendingLeaveApprovalViewModel
+                            {
+                                Id = request.Id,
+                                Employee = employee,
+                                DepartmentName = department.Name,
+                                LeaveTypeName = request.LeaveType.Name,
+                                StartDate = request.StartDate,
+                                EndDate = request.EndDate,
+                                WorkingDaysCount = request.WorkingDaysCount,
+                                Status = request.Status,
+                                HasDepartmentOverlap = department.HasOverlappingLeave(
+                                    request.StartDate,
+                                    request.EndDate,
+                                    request.Id)
+                            })))
+                    .OrderBy(approval => approval.StartDate)
+                    .ThenBy(approval => approval.Employee.LastName)
+                    .ThenBy(approval => approval.Employee.FirstName)
+                    .ToList();
+
+                var absencesByDepartment = departments
+                    .Select(department => new DepartmentAbsenceGroupViewModel
+                    {
+                        DepartmentName = department.Name,
+                        Absences = department.Employees
+                            .SelectMany(employee => employee.LeaveRequests
+                                .Where(request =>
+                                    request.Status == LeaveStatus.Approved &&
+                                    request.EndDate >= today &&
+                                    request.StartDate <= absenceHorizon)
+                                .Select(request => new ApprovedAbsenceViewModel
+                                {
+                                    EmployeeName = $"{employee.FirstName} {employee.LastName}",
+                                    LeaveTypeName = request.LeaveType.Name,
+                                    StartDate = request.StartDate,
+                                    EndDate = request.EndDate,
+                                    WorkingDaysCount = request.WorkingDaysCount,
+                                    Status = request.Status
+                                }))
+                            .OrderBy(absence => absence.StartDate)
+                            .ThenBy(absence => absence.EmployeeName)
+                            .ToList()
+                    })
+                    .Where(group => group.Absences.Count > 0)
+                    .ToList();
+
+                var departmentOverviews = departments
+                    .Select(department =>
+                    {
+                        var currentLeaveRequests = department.Employees
+                            .SelectMany(employee => employee.LeaveRequests)
+                            .Where(request =>
+                                request.StartDate <= today &&
+                                request.EndDate >= today &&
+                                (request.Status == LeaveStatus.Pending ||
+                                 request.Status == LeaveStatus.Approved))
+                            .ToList();
+
+                        return new DepartmentOverviewViewModel
+                        {
+                            Name = department.Name,
+                            EmployeeCount = department.Employees.Count,
+                            HasCurrentLeaveOverlap = currentLeaveRequests.Any(request =>
+                                department.HasOverlappingLeave(today, today, request.Id)),
+                            MonthlyOvertimeHours = department.Employees
+                                .SelectMany(employee => employee.WorkLogs)
+                                .Sum(workLog => workLog.CalculateOvertimeHours())
+                        };
+                    })
+                    .ToList();
+
+                return View(new HomeViewModel
+                {
+                    PendingLeaveApprovals = pendingApprovals,
+                    AbsencesByDepartment = absencesByDepartment,
+                    Departments = departmentOverviews
+                });
+            }
+
             if (User.IsInRole("Employee"))
             {
                 return RedirectToAction("Index", "Dashboard");
             }
 
-            var today = DateOnly.FromDateTime(DateTime.Today);
-            var departments = await _context.Departments
-                .AsNoTracking()
-                .AsSplitQuery()
-                .Include(department => department.Employees)
-                    .ThenInclude(employee => employee.WorkLogs)
-                .Include(department => department.Employees)
-                    .ThenInclude(employee => employee.LeaveRequests
-                        .Where(request =>
-                            request.EndDate >= today &&
-                            (request.Status == LeaveStatus.Pending ||
-                             request.Status == LeaveStatus.Approved)))
-                .OrderBy(department => department.Name)
-                .ToListAsync();
-
-            var employees = departments
-                .SelectMany(department => department.Employees)
-                .ToList();
-            var pendingLeaveRequests = await _context.LeaveRequests
-                .CountAsync(request => request.Status == LeaveStatus.Pending);
-
-            var model = new HomeViewModel
-            {
-                TotalEmployees = employees.Count,
-                TotalWorkedHours = employees.Sum(employee => employee.CalculateTotalWorkedHours()),
-                TotalOvertimeHours = employees.Sum(employee => employee.CalculateTotalOvertimeHours()),
-                PendingLeaveRequests = pendingLeaveRequests,
-                Departments = departments
-                    .Select(department => new DepartmentOverviewViewModel
-                    {
-                        Name = department.Name,
-                        EmployeeCount = department.Employees.Count,
-                        HasOverlappingLeave = department.Employees
-                            .SelectMany(employee => employee.LeaveRequests)
-                            .Any(request => department.HasOverlappingLeave(
-                                request.StartDate,
-                                request.EndDate,
-                                request.Id))
-                    })
-                    .ToList()
-            };
-
-            return View(model);
+            return Forbid();
         }
 
         public IActionResult Privacy()
