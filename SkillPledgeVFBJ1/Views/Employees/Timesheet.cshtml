@@ -53,6 +53,8 @@
                 <dd class="col-sm-7">@Model.ReportingPeriod</dd>
                 <dt class="col-sm-5">Remaining vacation days</dt>
                 <dd class="col-sm-7">@Model.RemainingVacationDays</dd>
+                <dt class="col-sm-5">Used / annual entitlement</dt>
+                <dd class="col-sm-7">@Model.UsedVacationDays / @Model.AnnualVacationEntitlement days (@Model.Year)</dd>
             </dl>
         </div>
     </section>
@@ -66,6 +68,7 @@
                         <th>Date</th>
                         <th>Check-In</th>
                         <th>Check-Out</th>
+                        <th>Break (minutes)</th>
                         <th>Regular Hours</th>
                         <th>Overtime Hours</th>
                         <th>Note</th>
@@ -75,7 +78,7 @@
                     @if (Model.WorkLogs.Count == 0)
                     {
                         <tr>
-                            <td colspan="6" class="text-center text-muted">No work logs for this month.</td>
+                            <td colspan="7" class="text-center text-muted">No work logs for this month.</td>
                         </tr>
                     }
                     else
@@ -86,6 +89,7 @@
                                 <td>@log.Date.ToString("yyyy-MM-dd")</td>
                                 <td>@log.CheckIn.ToString("HH:mm")</td>
                                 <td>@log.CheckOut.ToString("HH:mm")</td>
+                                <td>@log.BreakDurationMinutes</td>
                                 <td>@log.RegularHours.ToString("0.##")</td>
                                 <td>@log.OvertimeHours.ToString("0.##")</td>
                                 <td>@(log.Note ?? "—")</td>
@@ -95,7 +99,7 @@
                 </tbody>
                 <tfoot>
                     <tr class="table-light fw-bold">
-                        <th colspan="3">Monthly total</th>
+                        <th colspan="4">Monthly total</th>
                         <td>@Model.TotalRegularHours.ToString("0.##")</td>
                         <td>@Model.TotalOvertimeHours.ToString("0.##")</td>
                         <td></td>

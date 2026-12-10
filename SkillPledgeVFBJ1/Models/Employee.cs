@@ -45,15 +45,58 @@ public class Employee
     [ValidateNever]
     public List<LeaveRequest> LeaveRequests { get; set; } = [];
 
-    public int CalculateRemainingVacationDays()
+    public int CalculateAnnualVacationEntitlement(int year)
     {
-        var usedVacationDays = LeaveRequests
+        ValidateYear(year);
+        return TotalVacationDays;
+    }
+
+    public int CalculateUsedVacationDays(int year)
+    {
+        ValidateYear(year);
+        var yearStart = new DateOnly(year, 1, 1);
+        var yearEnd = year == 9999 ? DateOnly.MaxValue : new DateOnly(year, 12, 31);
+
+        return LeaveRequests
             .Where(request =>
                 request.Status == LeaveStatus.Approved &&
-                request.LeaveType.DeductsFromVacation)
-            .Sum(request => request.WorkingDaysCount);
+                request.LeaveType?.DeductsFromVacation == true &&
+                request.StartDate <= yearEnd &&
+                request.EndDate >= yearStart)
+            .Sum(request => LeaveRequest.CalculateWorkingDays(
+                request.StartDate < yearStart ? yearStart : request.StartDate,
+                request.EndDate > yearEnd ? yearEnd : request.EndDate));
+    }
 
-        return TotalVacationDays - usedVacationDays;
+    public int CalculateRemainingVacationDays(int year)
+    {
+        return CalculateAnnualVacationEntitlement(year) - CalculateUsedVacationDays(year);
+    }
+
+    public int CalculateRemainingVacationDays() => CalculateRemainingVacationDays(DateTime.Today.Year);
+
+    public bool HasSufficientVacationBalance(DateOnly startDate, DateOnly endDate)
+    {
+        if (endDate < startDate)
+        {
+            return false;
+        }
+
+        for (var year = startDate.Year; year <= endDate.Year; year++)
+        {
+            var yearStart = new DateOnly(year, 1, 1);
+            var yearEnd = year == 9999 ? DateOnly.MaxValue : new DateOnly(year, 12, 31);
+            var daysInYear = LeaveRequest.CalculateWorkingDays(
+                startDate > yearStart ? startDate : yearStart,
+                endDate < yearEnd ? endDate : yearEnd);
+
+            if (daysInYear > CalculateRemainingVacationDays(year))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public double CalculateTotalWorkedHours()
@@ -63,6 +106,58 @@ public class Employee
 
     public double CalculateTotalOvertimeHours()
     {
-        return WorkLogs.Sum(workLog => workLog.CalculateOvertimeHours());
+        return WorkLogs
+            .GroupBy(workLog => workLog.Date)
+            .Sum(day => Math.Max(
+                0,
+                day.Sum(workLog => workLog.CalculateDurationHours()) -
+                WorkPulseRules.StandardDailyHours));
+    }
+
+    public double CalculateTotalOvertimeHours(DateOnly startDate, DateOnly endDate)
+    {
+        return WorkLogs
+            .Where(workLog => workLog.Date >= startDate && workLog.Date <= endDate)
+            .GroupBy(workLog => workLog.Date)
+            .Sum(day => Math.Max(
+                0,
+                day.Sum(workLog => workLog.CalculateDurationHours()) -
+                WorkPulseRules.StandardDailyHours));
+    }
+
+    public double CalculateTotalRegularHours() =>
+        CalculateTotalWorkedHours() - CalculateTotalOvertimeHours();
+
+    public IReadOnlyDictionary<WorkLog, WorkLogHourBreakdown> CalculateWorkLogHourBreakdowns()
+    {
+        var breakdowns = new Dictionary<WorkLog, WorkLogHourBreakdown>();
+        foreach (var day in WorkLogs.GroupBy(workLog => workLog.Date))
+        {
+            var remainingRegularHours = WorkPulseRules.StandardDailyHours;
+            foreach (var workLog in day
+                         .OrderBy(workLog => workLog.StartTime)
+                         .ThenBy(workLog => workLog.Id))
+            {
+                var workedHours = workLog.CalculateDurationHours();
+                var regularHours = Math.Min(workedHours, remainingRegularHours);
+                var overtimeHours = workedHours - regularHours;
+                breakdowns.Add(
+                    workLog,
+                    new WorkLogHourBreakdown(regularHours, overtimeHours));
+                remainingRegularHours -= regularHours;
+            }
+        }
+
+        return breakdowns;
+    }
+
+    private static void ValidateYear(int year)
+    {
+        if (year is < 1 or > 9999)
+        {
+            throw new ArgumentOutOfRangeException(nameof(year));
+        }
     }
 }
+
+public readonly record struct WorkLogHourBreakdown(double RegularHours, double OvertimeHours);

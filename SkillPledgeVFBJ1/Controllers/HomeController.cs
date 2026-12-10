@@ -116,13 +116,11 @@ namespace SkillPledgeVFBJ1.Controllers
                             HasCurrentLeaveOverlap = currentLeaveRequests.Any(request =>
                                 department.HasOverlappingLeave(today, today, request.Id)),
                             MonthlyRegularHours = department.Employees
-                                .SelectMany(employee => employee.WorkLogs)
-                                .Sum(workLog => Math.Max(
-                                    0,
-                                    workLog.CalculateDurationHours() -
-                                    workLog.CalculateOvertimeHours())),
+                                .Sum(employee => employee.CalculateTotalRegularHours()),
                             MonthlyOvertimeHours = department.Employees
-                                .Sum(employee => employee.CalculateTotalOvertimeHours())
+                                .Sum(employee => employee.CalculateTotalOvertimeHours(
+                                    monthStart,
+                                    nextMonthStart.AddDays(-1)))
                         };
                     })
                     .ToList();

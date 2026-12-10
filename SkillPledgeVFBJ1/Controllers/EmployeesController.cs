@@ -100,7 +100,7 @@ public class EmployeesController(
             .ToListAsync();
 
         var csv = new StringBuilder();
-        csv.AppendLine("OIB,FirstName,LastName,Department,Role,TotalWorkedHours,OvertimeHours,TotalVacationDays,RemainingVacationDays");
+        csv.AppendLine("OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays");
 
         foreach (var employee in employees)
         {
@@ -112,9 +112,13 @@ public class EmployeesController(
                 employee.Department.Name,
                 employee.IsManager ? "Manager" : "Employee",
                 employee.CalculateTotalWorkedHours().ToString("0.##", CultureInfo.InvariantCulture),
-                employee.CalculateTotalOvertimeHours().ToString("0.##", CultureInfo.InvariantCulture),
+                (employee.CalculateTotalWorkedHours() - employee.CalculateTotalOvertimeHours(
+                    monthStart,
+                    nextMonthStart.AddDays(-1))).ToString("0.##", CultureInfo.InvariantCulture),
+                employee.CalculateTotalOvertimeHours(monthStart, nextMonthStart.AddDays(-1))
+                    .ToString("0.##", CultureInfo.InvariantCulture),
                 employee.TotalVacationDays.ToString(CultureInfo.InvariantCulture),
-                employee.CalculateRemainingVacationDays().ToString(CultureInfo.InvariantCulture)
+                employee.CalculateRemainingVacationDays(reportDate.Year).ToString(CultureInfo.InvariantCulture)
             };
             csv.AppendLine(string.Join(",", fields.Select(EscapeCsvField)));
         }
@@ -189,6 +193,11 @@ public class EmployeesController(
             return NotFound();
         }
 
+        var workLogHourBreakdowns = employee.CalculateWorkLogHourBreakdowns();
+        var yearStart = new DateOnly(selectedYear, 1, 1);
+        var yearEnd = selectedYear == 9999
+            ? DateOnly.MaxValue
+            : new DateOnly(selectedYear, 12, 31);
         var viewModel = new TimesheetViewModel
         {
             EmployeeFullName = $"{employee.FirstName} {employee.LastName}",
@@ -198,7 +207,9 @@ public class EmployeesController(
             Year = selectedYear,
             Month = selectedMonth,
             ReportingPeriod = monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy"),
-            RemainingVacationDays = employee.CalculateRemainingVacationDays(),
+            RemainingVacationDays = employee.CalculateRemainingVacationDays(selectedYear),
+            AnnualVacationEntitlement = employee.CalculateAnnualVacationEntitlement(selectedYear),
+            UsedVacationDays = employee.CalculateUsedVacationDays(selectedYear),
             WorkLogs = employee.WorkLogs
                 .OrderBy(workLog => workLog.Date)
                 .ThenBy(workLog => workLog.StartTime)
@@ -207,8 +218,9 @@ public class EmployeesController(
                     Date = workLog.Date,
                     CheckIn = workLog.StartTime,
                     CheckOut = workLog.EndTime,
-                    RegularHours = workLog.CalculateDurationHours() - workLog.CalculateOvertimeHours(),
-                    OvertimeHours = workLog.CalculateOvertimeHours(),
+                    BreakDurationMinutes = workLog.BreakDurationMinutes,
+                    RegularHours = workLogHourBreakdowns[workLog].RegularHours,
+                    OvertimeHours = workLogHourBreakdowns[workLog].OvertimeHours,
                     Note = workLog.Note
                 })
                 .ToList(),
@@ -223,7 +235,9 @@ public class EmployeesController(
                     LeaveTypeName = request.LeaveType.Name,
                     StartDate = request.StartDate,
                     EndDate = request.EndDate,
-                    WorkingDaysCount = request.WorkingDaysCount
+                    WorkingDaysCount = LeaveRequest.CalculateWorkingDays(
+                        request.StartDate < yearStart ? yearStart : request.StartDate,
+                        request.EndDate > yearEnd ? yearEnd : request.EndDate)
                 })
                 .ToList()
         };

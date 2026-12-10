@@ -2,10 +2,29 @@ namespace SkillPledgeVFBJ1.Models;
 
 public static class WorkPulseRules
 {
+    public static double StandardDailyHours { get; private set; } = 8.0;
+
+    public static void ConfigureStandardDailyHours(double standardDailyHours)
+    {
+        if (!double.IsFinite(standardDailyHours) || standardDailyHours <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(standardDailyHours),
+                "Standard daily working hours must be a positive finite number.");
+        }
+
+        StandardDailyHours = standardDailyHours;
+    }
+
     /// <summary>Checks whether this employee has a pending or approved leave request overlapping the date range.</summary>
-    public static bool HasPersonalLeaveOverlap(this Employee emp, DateOnly start, DateOnly end)
+    public static bool HasPersonalLeaveOverlap(
+        this Employee emp,
+        DateOnly start,
+        DateOnly end,
+        int? excludeRequestId = null)
     {
         return emp.LeaveRequests.Any(request =>
+            request.Id != excludeRequestId &&
             (request.Status is LeaveStatus.Pending or LeaveStatus.Approved) &&
             start <= request.EndDate &&
             end >= request.StartDate);
@@ -27,10 +46,14 @@ public static class WorkPulseRules
     }
 
     /// <summary>Calculates this employee's remaining vacation as a percentage of the total allowance.</summary>
-    public static double RemainingVacationPercent(this Employee emp)
+    public static double RemainingVacationPercent(this Employee emp, int year)
     {
-        return emp.TotalVacationDays <= 0
+        var entitlement = emp.CalculateAnnualVacationEntitlement(year);
+        return entitlement <= 0
             ? 0
-            : (double)emp.CalculateRemainingVacationDays() / emp.TotalVacationDays * 100;
+            : (double)emp.CalculateRemainingVacationDays(year) / entitlement * 100;
     }
+
+    public static double RemainingVacationPercent(this Employee emp) =>
+        emp.RemainingVacationPercent(DateTime.Today.Year);
 }

@@ -18,6 +18,10 @@ public class TimesheetViewModel
 
     public int RemainingVacationDays { get; init; }
 
+    public int AnnualVacationEntitlement { get; init; }
+
+    public int UsedVacationDays { get; init; }
+
     public IReadOnlyList<TimesheetWorkLogViewModel> WorkLogs { get; init; } = [];
 
     public IReadOnlyList<TimesheetLeaveRequestViewModel> ApprovedLeaveRequests { get; init; } = [];
@@ -34,6 +38,8 @@ public class TimesheetWorkLogViewModel
     public TimeOnly CheckIn { get; init; }
 
     public TimeOnly CheckOut { get; init; }
+
+    public int BreakDurationMinutes { get; init; }
 
     public double RegularHours { get; init; }
 

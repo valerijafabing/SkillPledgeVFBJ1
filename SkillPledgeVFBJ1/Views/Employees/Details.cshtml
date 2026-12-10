@@ -1,6 +1,7 @@
 @model SkillPledgeVFBJ1.Models.Employee
 @{
     ViewData["Title"] = $"{Model.FirstName} {Model.LastName}";
+    var workLogHourBreakdowns = Model.CalculateWorkLogHourBreakdowns();
 }
 
 <p><a asp-action="Index">&larr; Back to employees</a></p>
@@ -45,13 +46,17 @@
     {
         <div class="table-responsive">
             <table class="table table-striped">
-                <thead><tr><th>Date</th><th>Hours</th><th>Note</th><th></th></tr></thead>
+                <thead><tr><th>Date</th><th>Shift</th><th>Break (minutes)</th><th>Net hours</th><th>Regular hours</th><th>Overtime hours</th><th>Note</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var log in Model.WorkLogs.OrderBy(log => log.Date).ThenBy(log => log.StartTime))
                     {
                         <tr>
                             <td>@log.Date.ToString("yyyy-MM-dd")</td>
                             <td>@log.StartTime.ToString("HH:mm")–@log.EndTime.ToString("HH:mm")</td>
+                            <td>@log.BreakDurationMinutes</td>
+                            <td>@log.CalculateDurationHours().ToString("0.##")</td>
+                            <td>@workLogHourBreakdowns[log].RegularHours.ToString("0.##")</td>
+                            <td>@workLogHourBreakdowns[log].OvertimeHours.ToString("0.##")</td>
                             <td>@(log.Note ?? "—")</td>
                             <td>
                                 @if (User.IsInRole("Manager"))
@@ -113,7 +118,15 @@
                                         Reviewed by @(reviewerNames.TryGetValue(request.ReviewedByUserId, out var reviewerName)
                                             ? reviewerName
                                             : "Unknown manager")
+                                        @if (request.ReviewedAt.HasValue)
+                                        {
+                                            <span>on @request.ReviewedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                                        }
                                     </small>
+                                }
+                                @if (request.RejectionReason is not null)
+                                {
+                                    <div class="small text-danger">@request.RejectionReason</div>
                                 }
                             </td>
                         </tr>

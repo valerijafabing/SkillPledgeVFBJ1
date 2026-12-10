@@ -53,7 +53,7 @@ public class DashboardController(
             LeaveRequests = employee.LeaveRequests
                 .OrderByDescending(request => request.StartDate)
                 .ToList(),
-            RemainingVacationDays = employee.CalculateRemainingVacationDays(),
+            RemainingVacationDays = employee.CalculateRemainingVacationDays(DateTime.Today.Year),
             TotalWorkedHours = employee.CalculateTotalWorkedHours(),
             TotalOvertimeHours = employee.CalculateTotalOvertimeHours(),
             ClockInStartedAt = clockInStartedAt,
@@ -97,7 +97,7 @@ public class DashboardController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ClockOut()
+    public async Task<IActionResult> ClockOut(DashboardClockOutViewModel model)
     {
         var user = await userManager.GetUserAsync(User);
         if (user is null)
@@ -113,6 +113,19 @@ public class DashboardController(
                 SetClockMessage("There is no active shift to clock out.", isError: true);
             }
 
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            SetClockMessage(
+                string.Join(
+                    " ",
+                    ModelState.Values
+                        .SelectMany(value => value.Errors)
+                        .Select(error => error.ErrorMessage)
+                        .Where(message => !string.IsNullOrWhiteSpace(message))),
+                isError: true);
             return RedirectToAction(nameof(Index));
         }
 
@@ -133,6 +146,15 @@ public class DashboardController(
         {
             SetClockMessage(
                 "A shift must be at least one minute long. Your active clock-in has been kept.",
+                isError: true);
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (model.BreakDurationMinutes >
+            (endTime.ToTimeSpan() - startTime.ToTimeSpan()).TotalMinutes)
+        {
+            SetClockMessage(
+                "Break duration cannot exceed the recorded shift duration. Your active clock-in has been kept.",
                 isError: true);
             return RedirectToAction(nameof(Index));
         }
@@ -159,7 +181,8 @@ public class DashboardController(
             Employee = employee,
             Date = today,
             StartTime = startTime,
-            EndTime = endTime
+            EndTime = endTime,
+            BreakDurationMinutes = model.BreakDurationMinutes
         };
         if (!TryValidateModel(workLog))
         {

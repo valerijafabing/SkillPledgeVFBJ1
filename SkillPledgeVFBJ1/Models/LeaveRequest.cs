@@ -30,16 +30,31 @@ public class LeaveRequest
 
     public string? ReviewedByUserId { get; set; }
 
+    public DateTime? ReviewedAt { get; set; }
+
+    [StringLength(300)]
+    public string? RejectionReason { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public static int CalculateWorkingDays(DateOnly start, DateOnly end)
     {
+        if (end < start)
+        {
+            return 0;
+        }
+
         var workingDays = 0;
-        for (var date = start; date <= end; date = date.AddDays(1))
+        for (var date = start; ; date = date.AddDays(1))
         {
             if (date.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
             {
                 workingDays++;
+            }
+
+            if (date == end)
+            {
+                break;
             }
         }
 

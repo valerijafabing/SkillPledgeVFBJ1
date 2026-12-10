@@ -70,9 +70,16 @@
                                     </form>
                                     <form asp-controller="LeaveRequests"
                                           asp-action="Reject"
-                                          asp-route-id="@approval.Id"
                                           method="post"
                                           class="d-inline">
+                                        <input type="hidden" name="Id" value="@approval.Id" />
+                                        <input type="text"
+                                               name="RejectionReason"
+                                               maxlength="300"
+                                               required
+                                               aria-label="Rejection reason"
+                                               placeholder="Rejection reason"
+                                               class="form-control form-control-sm mb-1" />
                                         <button type="submit" class="btn btn-danger btn-sm">Reject</button>
                                     </form>
                                 }
