@@ -1,0 +1,10 @@
+@model SkillPledgeVFBJ1.Models.LeaveStatus
+@{
+    var badgeClass = Model switch
+    {
+        SkillPledgeVFBJ1.Models.LeaveStatus.Approved => "text-bg-success",
+        SkillPledgeVFBJ1.Models.LeaveStatus.Rejected => "text-bg-danger",
+        _ => "text-bg-warning"
+    };
+}
+<span class="badge @badgeClass">@Model</span>

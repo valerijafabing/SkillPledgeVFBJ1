@@ -1,0 +1,40 @@
+@model IReadOnlyList<SkillPledgeVFBJ1.Models.EmployeeProfile>
+@{
+    ViewData["Title"] = "Employees";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1>Employees</h1>
+        <p class="text-muted mb-0">Meet the people behind WorkPulse.</p>
+    </div>
+    <span class="badge text-bg-secondary">@Model.Count employees</span>
+</div>
+
+<div class="row g-3">
+    @foreach (var employee in Model)
+    {
+        <div class="col-md-6 col-xl-4">
+            <article class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <h2 class="h5 mb-1">@employee.FirstName @employee.LastName</h2>
+                            <p class="text-muted mb-3">@employee.Department</p>
+                        </div>
+                        @if (employee.IsManager)
+                        {
+                            <span class="badge text-bg-primary">Manager</span>
+                        }
+                    </div>
+                    <p class="mb-1"><strong>Leave balance:</strong> @(employee.TotalLeaveDays - employee.UsedLeaveDays) days</p>
+                    @if (employee.IsManager)
+                    {
+                        <p class="mb-3"><strong>Team size:</strong> @employee.TeamSize</p>
+                    }
+                    <a asp-action="Details" asp-route-id="@employee.Id" class="btn btn-outline-primary">View profile</a>
+                </div>
+            </article>
+        </div>
+    }
+</div>

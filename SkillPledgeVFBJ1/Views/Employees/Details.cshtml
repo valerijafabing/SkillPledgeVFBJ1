@@ -1,0 +1,75 @@
+@model SkillPledgeVFBJ1.Models.EmployeeProfile
+@{
+    ViewData["Title"] = $"{Model.FirstName} {Model.LastName}";
+}
+
+<p><a asp-action="Index">&larr; Back to employees</a></p>
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h1>@Model.FirstName @Model.LastName</h1>
+        <p class="text-muted">@Model.Department</p>
+    </div>
+    @if (Model.IsManager)
+    {
+        <span class="badge text-bg-primary">Manager</span>
+    }
+</div>
+
+<section class="card mb-4">
+    <div class="card-body">
+        <h2 class="h5">Leave balance</h2>
+        <p class="mb-0">@($"{Model.TotalLeaveDays - Model.UsedLeaveDays} of {Model.TotalLeaveDays} days remaining")</p>
+    </div>
+</section>
+
+<section class="mb-4">
+    <h2 class="h4">Recent work logs</h2>
+    @if (Model.WorkLogs.Count == 0)
+    {
+        <p class="text-muted">No work logs yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead><tr><th>Date</th><th>Hours</th><th>Note</th></tr></thead>
+                <tbody>
+                    @foreach (var log in Model.WorkLogs.OrderByDescending(log => log.Date))
+                    {
+                        <tr>
+                            <td>@log.Date.ToString("yyyy-MM-dd")</td>
+                            <td>@log.StartTime.ToString("HH:mm")–@log.EndTime.ToString("HH:mm")</td>
+                            <td>@(log.Note ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section>
+    <h2 class="h4">Leave requests</h2>
+    @if (Model.LeaveRequests.Count == 0)
+    {
+        <p class="text-muted">No leave requests yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead><tr><th>Dates</th><th>Working days</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var request in Model.LeaveRequests.OrderByDescending(request => request.StartDate))
+                    {
+                        <tr>
+                            <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
+                            <td>@request.WorkingDaysCount</td>
+                            <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
