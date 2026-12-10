@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
@@ -143,7 +145,90 @@ public class EmployeesController(
         var user = await userManager.GetUserAsync(User);
         ViewData["CurrentUserId"] = user?.Id;
 
+        var reviewerIds = employee.LeaveRequests
+            .Where(request => !string.IsNullOrEmpty(request.ReviewedByUserId))
+            .Select(request => request.ReviewedByUserId!)
+            .Distinct()
+            .ToList();
+        ViewData["ReviewerNames"] = await userManager.Users
+            .Where(identityUser => reviewerIds.Contains(identityUser.Id))
+            .Select(identityUser => new
+            {
+                identityUser.Id,
+                identityUser.Email,
+                identityUser.UserName
+            })
+            .ToDictionaryAsync(
+                identityUser => identityUser.Id,
+                identityUser => identityUser.Email ?? identityUser.UserName ?? "Unknown manager");
+
         return View(employee);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Timesheet(int id, int? year, int? month)
+    {
+        var today = DateTime.Today;
+        var selectedYear = year is >= 1 and <= 9999 ? year.Value : today.Year;
+        var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
+        var monthStart = new DateOnly(selectedYear, selectedMonth, 1);
+        var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(selectedYear, selectedMonth) - 1);
+
+        var employee = await context.Employees
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(profile => profile.Department)
+            .Include(profile => profile.WorkLogs
+                .Where(workLog => workLog.Date >= monthStart && workLog.Date <= monthEnd))
+            .Include(profile => profile.LeaveRequests)
+                .ThenInclude(request => request.LeaveType)
+            .SingleOrDefaultAsync(profile => profile.Id == id);
+
+        if (employee is null)
+        {
+            return NotFound();
+        }
+
+        var viewModel = new TimesheetViewModel
+        {
+            EmployeeFullName = $"{employee.FirstName} {employee.LastName}",
+            OIB = employee.OIB,
+            DepartmentName = employee.Department.Name,
+            Role = employee.IsManager ? "Manager" : "Employee",
+            Year = selectedYear,
+            Month = selectedMonth,
+            ReportingPeriod = monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy"),
+            RemainingVacationDays = employee.CalculateRemainingVacationDays(),
+            WorkLogs = employee.WorkLogs
+                .OrderBy(workLog => workLog.Date)
+                .ThenBy(workLog => workLog.StartTime)
+                .Select(workLog => new TimesheetWorkLogViewModel
+                {
+                    Date = workLog.Date,
+                    CheckIn = workLog.StartTime,
+                    CheckOut = workLog.EndTime,
+                    RegularHours = workLog.CalculateDurationHours() - workLog.CalculateOvertimeHours(),
+                    OvertimeHours = workLog.CalculateOvertimeHours(),
+                    Note = workLog.Note
+                })
+                .ToList(),
+            ApprovedLeaveRequests = employee.LeaveRequests
+                .Where(request =>
+                    request.Status == LeaveStatus.Approved &&
+                    request.StartDate <= monthEnd &&
+                    request.EndDate >= monthStart)
+                .OrderBy(request => request.StartDate)
+                .Select(request => new TimesheetLeaveRequestViewModel
+                {
+                    LeaveTypeName = request.LeaveType.Name,
+                    StartDate = request.StartDate,
+                    EndDate = request.EndDate,
+                    WorkingDaysCount = request.WorkingDaysCount
+                })
+                .ToList()
+        };
+
+        return View(viewModel);
     }
 
     private static string EscapeCsvField(string value)

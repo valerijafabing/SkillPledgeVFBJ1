@@ -39,3 +39,42 @@ body {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
 }
+
+.chart-container {
+  position: relative;
+  min-height: 280px;
+}
+
+.signature-line {
+  height: 2rem;
+  border-bottom: 1px solid #212529;
+  margin-bottom: 0.5rem;
+}
+
+@media print {
+  body {
+    margin: 0;
+  }
+
+  body > header,
+  footer,
+  .navbar,
+  .timesheet-filter,
+  .no-print,
+  .btn {
+    display: none !important;
+  }
+
+  .container {
+    max-width: none;
+    padding: 0;
+  }
+
+  .timesheet-report {
+    color: #000;
+  }
+
+  .timesheet-report .table {
+    font-size: 10pt;
+  }
+}

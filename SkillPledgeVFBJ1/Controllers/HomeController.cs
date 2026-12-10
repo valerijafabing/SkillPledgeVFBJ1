@@ -115,18 +115,48 @@ namespace SkillPledgeVFBJ1.Controllers
                             EmployeeCount = department.Employees.Count,
                             HasCurrentLeaveOverlap = currentLeaveRequests.Any(request =>
                                 department.HasOverlappingLeave(today, today, request.Id)),
-                            MonthlyOvertimeHours = department.Employees
+                            MonthlyRegularHours = department.Employees
                                 .SelectMany(employee => employee.WorkLogs)
-                                .Sum(workLog => workLog.CalculateOvertimeHours())
+                                .Sum(workLog => Math.Max(
+                                    0,
+                                    workLog.CalculateDurationHours() -
+                                    workLog.CalculateOvertimeHours())),
+                            MonthlyOvertimeHours = department.Employees
+                                .Sum(employee => employee.CalculateTotalOvertimeHours())
                         };
                     })
                     .ToList();
+
+                var leaveTypeRequests = await _context.LeaveTypes
+                    .AsNoTracking()
+                    .OrderBy(leaveType => leaveType.Name)
+                    .Select(leaveType => new
+                    {
+                        leaveType.Name,
+                        RequestCount = leaveType.LeaveRequests.Count()
+                    })
+                    .ToListAsync();
 
                 return View(new HomeViewModel
                 {
                     PendingLeaveApprovals = pendingApprovals,
                     AbsencesByDepartment = absencesByDepartment,
-                    Departments = departmentOverviews
+                    Departments = departmentOverviews,
+                    DepartmentChartLabels = departmentOverviews
+                        .Select(department => department.Name)
+                        .ToList(),
+                    RegularHoursByDepartment = departmentOverviews
+                        .Select(department => department.MonthlyRegularHours)
+                        .ToList(),
+                    OvertimeHoursByDepartment = departmentOverviews
+                        .Select(department => department.MonthlyOvertimeHours)
+                        .ToList(),
+                    LeaveTypeChartLabels = leaveTypeRequests
+                        .Select(leaveType => leaveType.Name)
+                        .ToList(),
+                    LeaveRequestCountsByType = leaveTypeRequests
+                        .Select(leaveType => leaveType.RequestCount)
+                        .ToList()
                 });
             }
 

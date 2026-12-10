@@ -1,0 +1,156 @@
+﻿@using System.Globalization
+@model TimesheetViewModel
+@{
+    ViewData["Title"] = "Monthly Timesheet";
+}
+
+<form asp-action="Timesheet"
+      asp-route-id="@Context.Request.RouteValues["id"]"
+      method="get"
+      class="row g-3 align-items-end mb-4 timesheet-filter">
+    <div class="col-auto">
+        <label for="year" class="form-label">Year</label>
+        <input id="year" name="year" type="number" min="1" max="9999" class="form-control" value="@Model.Year" />
+    </div>
+    <div class="col-auto">
+        <label for="month" class="form-label">Month</label>
+        <select id="month" name="month" class="form-select">
+            @for (var month = 1; month <= 12; month++)
+            {
+                <option value="@month" selected="@(month == Model.Month)">
+                    @CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month)
+                </option>
+            }
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Show timesheet</button>
+    </div>
+</form>
+
+<article class="timesheet-report">
+    <header class="mb-4 border-bottom pb-3">
+        <h1 class="h2">Monthly Employee Timesheet</h1>
+        <p class="h4 text-muted mb-0">@Model.ReportingPeriod</p>
+    </header>
+
+    <section class="row g-3 mb-4" aria-label="Employee and report details">
+        <div class="col-md-6">
+            <dl class="row mb-0">
+                <dt class="col-sm-5">Employee</dt>
+                <dd class="col-sm-7">@Model.EmployeeFullName</dd>
+                <dt class="col-sm-5">OIB</dt>
+                <dd class="col-sm-7">@Model.OIB</dd>
+                <dt class="col-sm-5">Department</dt>
+                <dd class="col-sm-7">@Model.DepartmentName</dd>
+            </dl>
+        </div>
+        <div class="col-md-6">
+            <dl class="row mb-0">
+                <dt class="col-sm-5">Role</dt>
+                <dd class="col-sm-7">@Model.Role</dd>
+                <dt class="col-sm-5">Reporting period</dt>
+                <dd class="col-sm-7">@Model.ReportingPeriod</dd>
+                <dt class="col-sm-5">Remaining vacation days</dt>
+                <dd class="col-sm-7">@Model.RemainingVacationDays</dd>
+            </dl>
+        </div>
+    </section>
+
+    <section class="mb-4" aria-labelledby="timesheet-work-logs">
+        <h2 id="timesheet-work-logs" class="h4">Work logs</h2>
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Check-In</th>
+                        <th>Check-Out</th>
+                        <th>Regular Hours</th>
+                        <th>Overtime Hours</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.WorkLogs.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted">No work logs for this month.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var log in Model.WorkLogs)
+                        {
+                            <tr>
+                                <td>@log.Date.ToString("yyyy-MM-dd")</td>
+                                <td>@log.CheckIn.ToString("HH:mm")</td>
+                                <td>@log.CheckOut.ToString("HH:mm")</td>
+                                <td>@log.RegularHours.ToString("0.##")</td>
+                                <td>@log.OvertimeHours.ToString("0.##")</td>
+                                <td>@(log.Note ?? "—")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="table-light fw-bold">
+                        <th colspan="3">Monthly total</th>
+                        <td>@Model.TotalRegularHours.ToString("0.##")</td>
+                        <td>@Model.TotalOvertimeHours.ToString("0.##")</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="mb-5" aria-labelledby="timesheet-approved-leave">
+        <h2 id="timesheet-approved-leave" class="h4">Approved leave during this period</h2>
+        @if (Model.ApprovedLeaveRequests.Count == 0)
+        {
+            <p class="text-muted">No approved leave overlaps this month.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle">
+                    <thead>
+                        <tr>
+                            <th>Leave type</th>
+                            <th>Start date</th>
+                            <th>End date</th>
+                            <th>Working days</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var leave in Model.ApprovedLeaveRequests)
+                        {
+                            <tr>
+                                <td>@leave.LeaveTypeName</td>
+                                <td>@leave.StartDate.ToString("yyyy-MM-dd")</td>
+                                <td>@leave.EndDate.ToString("yyyy-MM-dd")</td>
+                                <td>@leave.WorkingDaysCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="row g-5 mt-5" aria-label="Signatures">
+        <div class="col-md-6">
+            <div class="signature-line"></div>
+            <p>Employee Signature</p>
+        </div>
+        <div class="col-md-6">
+            <div class="signature-line"></div>
+            <p>Manager Signature</p>
+        </div>
+    </section>
+</article>
+
+<div class="text-end mt-4 no-print">
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
+</div>
