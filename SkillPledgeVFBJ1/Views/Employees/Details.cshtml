@@ -24,7 +24,7 @@
 <section class="card mb-4">
     <div class="card-body">
         <h2 class="h5">Leave balance</h2>
-        <p class="mb-0">@($"{Model.TotalLeaveDays - Model.UsedLeaveDays} of {Model.TotalLeaveDays} days remaining")</p>
+        <partial name="_LeaveProgress" model="Model" />
     </div>
 </section>
 

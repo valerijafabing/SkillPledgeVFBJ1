@@ -1,0 +1,19 @@
+@model EmployeeProfile
+@{
+    var totalLeaveDays = Model.TotalLeaveDays;
+    var remainingLeaveDays = Math.Max(0, totalLeaveDays - Model.UsedLeaveDays);
+    var usedPercentage = totalLeaveDays <= 0
+        ? 0
+        : Math.Clamp((double)Model.UsedLeaveDays / totalLeaveDays * 100, 0, 100);
+    var progressBarClass = usedPercentage >= 100 && totalLeaveDays > 0
+        ? "progress-bar bg-danger"
+        : "progress-bar";
+    var formattedPercentage = usedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+<div class="mb-3">
+    <p class="mb-2"><strong>Annual leave:</strong> @remainingLeaveDays of @totalLeaveDays days remaining</p>
+    <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@formattedPercentage" aria-valuemin="0" aria-valuemax="100">
+        <div class="@progressBarClass" style="width: @formattedPercentage%"></div>
+    </div>
+</div>
