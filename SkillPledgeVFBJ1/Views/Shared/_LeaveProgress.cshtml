@@ -1,10 +1,11 @@
-@model EmployeeProfile
+@model Employee
 @{
-    var totalLeaveDays = Model.TotalLeaveDays;
-    var remainingLeaveDays = Math.Max(0, totalLeaveDays - Model.UsedLeaveDays);
+    var totalLeaveDays = Model.TotalVacationDays;
+    var remainingLeaveDays = Math.Max(0, Model.CalculateRemainingVacationDays());
+    var usedLeaveDays = totalLeaveDays - Model.CalculateRemainingVacationDays();
     var usedPercentage = totalLeaveDays <= 0
         ? 0
-        : Math.Clamp((double)Model.UsedLeaveDays / totalLeaveDays * 100, 0, 100);
+        : Math.Clamp((double)usedLeaveDays / totalLeaveDays * 100, 0, 100);
     var progressBarClass = usedPercentage >= 100 && totalLeaveDays > 0
         ? "progress-bar bg-danger"
         : "progress-bar";

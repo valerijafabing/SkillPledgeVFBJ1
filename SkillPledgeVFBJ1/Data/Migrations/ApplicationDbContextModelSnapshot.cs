@@ -224,7 +224,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("SkillPledgeVFBJ1.Models.EmployeeProfile", b =>
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Department", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -232,10 +232,34 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Department")
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Departments");
+                });
+
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Employee", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -262,15 +286,10 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
-                    b.Property<int>("TotalLeaveDays")
+                    b.Property<int>("TotalVacationDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(20);
-
-                    b.Property<int>("UsedLeaveDays")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
 
                     b.Property<string>("UserId")
                         .IsRequired()
@@ -278,13 +297,15 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DepartmentId");
+
                     b.HasIndex("OIB")
                         .IsUnique();
 
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("EmployeeProfiles");
+                    b.ToTable("Employees");
                 });
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.LeaveRequest", b =>
@@ -298,11 +319,18 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("EmployeeProfileId")
+                    b.Property<int>("EmployeeId")
                         .HasColumnType("int");
 
                     b.Property<DateOnly>("EndDate")
                         .HasColumnType("date");
+
+                    b.Property<int>("LeaveTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<string>("ReviewedByUserId")
                         .HasColumnType("nvarchar(max)");
@@ -321,9 +349,40 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeProfileId");
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("LeaveTypeId");
 
                     b.ToTable("LeaveRequests");
+                });
+
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.LeaveType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("DeductsFromVacation")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<bool>("RequiresApproval")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("LeaveTypes");
                 });
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.WorkLog", b =>
@@ -340,7 +399,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
-                    b.Property<int>("EmployeeProfileId")
+                    b.Property<int>("EmployeeId")
                         .HasColumnType("int");
 
                     b.Property<TimeOnly>("EndTime")
@@ -355,7 +414,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeProfileId");
+                    b.HasIndex("EmployeeId");
 
                     b.ToTable("WorkLogs");
                 });
@@ -411,44 +470,70 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SkillPledgeVFBJ1.Models.EmployeeProfile", b =>
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Employee", b =>
                 {
-                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "User")
-                        .WithOne()
-                        .HasForeignKey("SkillPledgeVFBJ1.Models.EmployeeProfile", "UserId")
+                    b.HasOne("SkillPledgeVFBJ1.Models.Department", "Department")
+                        .WithMany("Employees")
+                        .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "User")
+                        .WithOne()
+                        .HasForeignKey("SkillPledgeVFBJ1.Models.Employee", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
 
                     b.Navigation("User");
                 });
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.LeaveRequest", b =>
                 {
-                    b.HasOne("SkillPledgeVFBJ1.Models.EmployeeProfile", "EmployeeProfile")
+                    b.HasOne("SkillPledgeVFBJ1.Models.Employee", "Employee")
                         .WithMany("LeaveRequests")
-                        .HasForeignKey("EmployeeProfileId")
+                        .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("EmployeeProfile");
+                    b.HasOne("SkillPledgeVFBJ1.Models.LeaveType", "LeaveType")
+                        .WithMany("LeaveRequests")
+                        .HasForeignKey("LeaveTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("LeaveType");
                 });
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.WorkLog", b =>
                 {
-                    b.HasOne("SkillPledgeVFBJ1.Models.EmployeeProfile", "EmployeeProfile")
+                    b.HasOne("SkillPledgeVFBJ1.Models.Employee", "Employee")
                         .WithMany("WorkLogs")
-                        .HasForeignKey("EmployeeProfileId")
+                        .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("EmployeeProfile");
+                    b.Navigation("Employee");
                 });
 
-            modelBuilder.Entity("SkillPledgeVFBJ1.Models.EmployeeProfile", b =>
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Department", b =>
+                {
+                    b.Navigation("Employees");
+                });
+
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Employee", b =>
                 {
                     b.Navigation("LeaveRequests");
 
                     b.Navigation("WorkLogs");
+                });
+
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.LeaveType", b =>
+                {
+                    b.Navigation("LeaveRequests");
                 });
 #pragma warning restore 612, 618
         }

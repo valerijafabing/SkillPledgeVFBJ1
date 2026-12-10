@@ -17,7 +17,8 @@ public class WorkLogsController(
     public async Task<IActionResult> Delete(int id)
     {
         var log = await context.WorkLogs
-            .Include(workLog => workLog.EmployeeProfile)
+            .AsNoTracking()
+            .Include(workLog => workLog.Employee)
             .SingleOrDefaultAsync(workLog => workLog.Id == id);
 
         if (log is null)
@@ -40,7 +41,7 @@ public class WorkLogsController(
     public async Task<IActionResult> DeleteConfirmed(int id)
     {
         var log = await context.WorkLogs
-            .Include(workLog => workLog.EmployeeProfile)
+            .Include(workLog => workLog.Employee)
             .SingleOrDefaultAsync(workLog => workLog.Id == id);
 
         if (log is null)
@@ -53,11 +54,11 @@ public class WorkLogsController(
             return Forbid();
         }
 
-        var employeeProfileId = log.EmployeeProfileId;
+        var employeeId = log.EmployeeId;
         context.WorkLogs.Remove(log);
         await context.SaveChangesAsync();
 
-        return RedirectToAction("Details", "Employees", new { id = employeeProfileId });
+        return RedirectToAction("Details", "Employees", new { id = employeeId });
     }
 
     [Authorize]
@@ -72,7 +73,8 @@ public class WorkLogsController(
     public async Task<IActionResult> Edit(int id)
     {
         var log = await context.WorkLogs
-            .Include(workLog => workLog.EmployeeProfile)
+            .AsNoTracking()
+            .Include(workLog => workLog.Employee)
             .SingleOrDefaultAsync(workLog => workLog.Id == id);
 
         if (log is null)
@@ -101,7 +103,7 @@ public class WorkLogsController(
     public async Task<IActionResult> Edit(WorkLogFormViewModel model)
     {
         var log = await context.WorkLogs
-            .Include(workLog => workLog.EmployeeProfile)
+            .Include(workLog => workLog.Employee)
             .SingleOrDefaultAsync(workLog => workLog.Id == model.Id);
 
         if (log is null)
@@ -125,8 +127,10 @@ public class WorkLogsController(
         var startTime = model.StartTime!.Value;
         var endTime = model.EndTime!.Value;
 
-        var overlapsExistingLog = await context.WorkLogs.AnyAsync(workLog =>
-            workLog.EmployeeProfileId == log.EmployeeProfileId &&
+        var overlapsExistingLog = await context.WorkLogs
+            .AsNoTracking()
+            .AnyAsync(workLog =>
+            workLog.EmployeeId == log.EmployeeId &&
             workLog.Date == date &&
             workLog.Id != model.Id &&
             startTime < workLog.EndTime &&
@@ -146,7 +150,7 @@ public class WorkLogsController(
 
         await context.SaveChangesAsync();
 
-        return RedirectToAction("Details", "Employees", new { id = log.EmployeeProfileId });
+        return RedirectToAction("Details", "Employees", new { id = log.EmployeeId });
     }
 
     [Authorize]
@@ -171,15 +175,18 @@ public class WorkLogsController(
             return Challenge();
         }
 
-        var employeeProfile = await context.EmployeeProfiles
-            .SingleOrDefaultAsync(profile => profile.UserId == user.Id);
-        if (employeeProfile is null)
+        var employee = await context.Employees
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+        if (employee is null)
         {
             return NotFound();
         }
 
-        var overlapsExistingLog = await context.WorkLogs.AnyAsync(log =>
-            log.EmployeeProfileId == employeeProfile.Id &&
+        var overlapsExistingLog = await context.WorkLogs
+            .AsNoTracking()
+            .AnyAsync(log =>
+            log.EmployeeId == employee.Id &&
             log.Date == date &&
             startTime < log.EndTime &&
             endTime > log.StartTime);
@@ -193,7 +200,7 @@ public class WorkLogsController(
 
         context.WorkLogs.Add(new WorkLog
         {
-            EmployeeProfileId = employeeProfile.Id,
+            EmployeeId = employee.Id,
             Date = date,
             StartTime = startTime,
             EndTime = endTime,
@@ -202,7 +209,7 @@ public class WorkLogsController(
 
         await context.SaveChangesAsync();
 
-        return RedirectToAction("Details", "Employees", new { id = employeeProfile.Id });
+        return RedirectToAction("Details", "Employees", new { id = employee.Id });
     }
 
     private void AddTimeRangeValidationError(WorkLogFormViewModel model)
@@ -220,6 +227,6 @@ public class WorkLogsController(
     private async Task<bool> IsOwner(WorkLog log)
     {
         var user = await userManager.GetUserAsync(User);
-        return user is not null && log.EmployeeProfile.UserId == user.Id;
+        return user is not null && log.Employee.UserId == user.Id;
     }
 }

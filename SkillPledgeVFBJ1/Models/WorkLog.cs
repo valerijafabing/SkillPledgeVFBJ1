@@ -6,9 +6,9 @@ public class WorkLog
 {
     public int Id { get; set; }
 
-    public int EmployeeProfileId { get; set; }
+    public int EmployeeId { get; set; }
 
-    public EmployeeProfile EmployeeProfile { get; set; } = null!;
+    public Employee Employee { get; set; } = null!;
 
     public DateOnly Date { get; set; }
 
@@ -20,4 +20,16 @@ public class WorkLog
     public string? Note { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public double CalculateDurationHours()
+    {
+        return EndTime > StartTime
+            ? (EndTime - StartTime).TotalHours
+            : 0;
+    }
+
+    public double CalculateOvertimeHours(double standardDailyHours = 8.0)
+    {
+        return Math.Max(0, CalculateDurationHours() - standardDailyHours);
+    }
 }

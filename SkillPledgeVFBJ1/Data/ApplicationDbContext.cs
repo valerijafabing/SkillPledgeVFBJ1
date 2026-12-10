@@ -7,7 +7,9 @@ namespace SkillPledgeVFBJ1.Data
 {
     public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<IdentityUser>(options)
     {
-        public DbSet<EmployeeProfile> EmployeeProfiles => Set<EmployeeProfile>();
+        public DbSet<Employee> Employees => Set<Employee>();
+        public DbSet<Department> Departments => Set<Department>();
+        public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
         public DbSet<WorkLog> WorkLogs => Set<WorkLog>();
         public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
 
@@ -15,39 +17,58 @@ namespace SkillPledgeVFBJ1.Data
         {
             base.OnModelCreating(builder);
 
-            builder.Entity<EmployeeProfile>()
-                .HasIndex(profile => profile.UserId)
+            builder.Entity<Employee>()
+                .HasIndex(employee => employee.UserId)
                 .IsUnique();
-            builder.Entity<EmployeeProfile>()
-                .HasIndex(profile => profile.OIB)
+            builder.Entity<Employee>()
+                .HasIndex(employee => employee.OIB)
                 .IsUnique();
-            builder.Entity<EmployeeProfile>()
-                .Property(profile => profile.IsManager)
+            builder.Entity<Employee>()
+                .Property(employee => employee.IsManager)
                 .HasDefaultValue(false);
-            builder.Entity<EmployeeProfile>()
-                .Property(profile => profile.TeamSize)
+            builder.Entity<Employee>()
+                .Property(employee => employee.TeamSize)
                 .HasDefaultValue(0);
-            builder.Entity<EmployeeProfile>()
-                .Property(profile => profile.TotalLeaveDays)
+            builder.Entity<Employee>()
+                .Property(employee => employee.TotalVacationDays)
                 .HasDefaultValue(20);
-            builder.Entity<EmployeeProfile>()
-                .Property(profile => profile.UsedLeaveDays)
-                .HasDefaultValue(0);
-            builder.Entity<EmployeeProfile>()
-                .HasOne(profile => profile.User)
+            builder.Entity<Employee>()
+                .HasOne(employee => employee.User)
                 .WithOne()
-                .HasForeignKey<EmployeeProfile>(profile => profile.UserId)
+                .HasForeignKey<Employee>(employee => employee.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
-            builder.Entity<EmployeeProfile>()
-                .HasMany(profile => profile.WorkLogs)
-                .WithOne(workLog => workLog.EmployeeProfile)
-                .HasForeignKey(workLog => workLog.EmployeeProfileId)
+            builder.Entity<Employee>()
+                .HasMany(employee => employee.WorkLogs)
+                .WithOne(workLog => workLog.Employee)
+                .HasForeignKey(workLog => workLog.EmployeeId)
                 .OnDelete(DeleteBehavior.Cascade);
-            builder.Entity<EmployeeProfile>()
-                .HasMany(profile => profile.LeaveRequests)
-                .WithOne(leaveRequest => leaveRequest.EmployeeProfile)
-                .HasForeignKey(leaveRequest => leaveRequest.EmployeeProfileId)
+            builder.Entity<Employee>()
+                .HasMany(employee => employee.LeaveRequests)
+                .WithOne(leaveRequest => leaveRequest.Employee)
+                .HasForeignKey(leaveRequest => leaveRequest.EmployeeId)
                 .OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<Employee>()
+                .HasOne(employee => employee.Department)
+                .WithMany(department => department.Employees)
+                .HasForeignKey(employee => employee.DepartmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<Department>()
+                .HasIndex(department => department.Name)
+                .IsUnique();
+            builder.Entity<LeaveType>()
+                .HasIndex(leaveType => leaveType.Name)
+                .IsUnique();
+            builder.Entity<LeaveType>()
+                .Property(leaveType => leaveType.RequiresApproval)
+                .HasDefaultValue(true);
+            builder.Entity<LeaveType>()
+                .HasMany(leaveType => leaveType.LeaveRequests)
+                .WithOne(leaveRequest => leaveRequest.LeaveType)
+                .HasForeignKey(leaveRequest => leaveRequest.LeaveTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<LeaveRequest>()
+                .Property(leaveRequest => leaveRequest.Reason)
+                .HasMaxLength(300);
             builder.Entity<LeaveRequest>()
                 .Property(leaveRequest => leaveRequest.Status)
                 .HasConversion<string>()

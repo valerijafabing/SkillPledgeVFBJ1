@@ -11,10 +11,9 @@ public class EmployeesController(
 {
     public async Task<IActionResult> Index(string? search, string[]? roleFilter)
     {
-        var departmentOptions = await context.EmployeeProfiles
+        var departmentOptions = await context.Departments
             .AsNoTracking()
-            .Select(profile => profile.Department)
-            .Distinct()
+            .Select(department => department.Name)
             .OrderBy(department => department)
             .ToListAsync();
 
@@ -23,9 +22,12 @@ public class EmployeesController(
             .Where(department => selectedRoleFilters.Contains($"department:{department}"))
             .ToArray();
 
-        IQueryable<SkillPledgeVFBJ1.Models.EmployeeProfile> employeeQuery = context.EmployeeProfiles
+        IQueryable<SkillPledgeVFBJ1.Models.Employee> employeeQuery = context.Employees
             .AsNoTracking()
-            .Include(profile => profile.WorkLogs);
+            .Include(employee => employee.Department)
+            .Include(employee => employee.WorkLogs)
+            .Include(employee => employee.LeaveRequests)
+                .ThenInclude(request => request.LeaveType);
 
         var searchTerm = search?.Trim();
         if (!string.IsNullOrEmpty(searchTerm))
@@ -45,7 +47,8 @@ public class EmployeesController(
 
         if (selectedDepartments.Length > 0)
         {
-            employeeQuery = employeeQuery.Where(profile => selectedDepartments.Contains(profile.Department));
+            employeeQuery = employeeQuery.Where(employee =>
+                selectedDepartments.Contains(employee.Department.Name));
         }
 
         var employees = await employeeQuery
@@ -62,10 +65,12 @@ public class EmployeesController(
 
     public async Task<IActionResult> Details(int id)
     {
-        var employee = await context.EmployeeProfiles
+        var employee = await context.Employees
             .AsNoTracking()
+            .Include(profile => profile.Department)
             .Include(profile => profile.WorkLogs)
             .Include(profile => profile.LeaveRequests)
+                .ThenInclude(request => request.LeaveType)
             .SingleOrDefaultAsync(profile => profile.Id == id);
 
         if (employee is null)

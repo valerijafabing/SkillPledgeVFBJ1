@@ -6,9 +6,13 @@ public class LeaveRequest
 {
     public int Id { get; set; }
 
-    public int EmployeeProfileId { get; set; }
+    public int EmployeeId { get; set; }
 
-    public EmployeeProfile EmployeeProfile { get; set; } = null!;
+    public Employee Employee { get; set; } = null!;
+
+    public int LeaveTypeId { get; set; }
+
+    public LeaveType LeaveType { get; set; } = null!;
 
     public DateOnly StartDate { get; set; }
 
@@ -16,9 +20,26 @@ public class LeaveRequest
 
     public int WorkingDaysCount { get; set; }
 
+    [StringLength(300)]
+    public string? Reason { get; set; }
+
     public LeaveStatus Status { get; set; } = LeaveStatus.Pending;
 
     public string? ReviewedByUserId { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public static int CalculateWorkingDays(DateOnly start, DateOnly end)
+    {
+        var workingDays = 0;
+        for (var date = start; date <= end; date = date.AddDays(1))
+        {
+            if (date.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
+            {
+                workingDays++;
+            }
+        }
+
+        return workingDays;
+    }
 }
