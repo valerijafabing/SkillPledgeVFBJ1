@@ -4,7 +4,7 @@ This is a manual test plan based on the application code at `07a03a64955dd236842
 
 ## Automated regression tests
 
-Run `dotnet test SkillPledgeVFBJ1.slnx` from the repository root. The xUnit suite covers domain calculations and a SQL Server concurrent-approval integration scenario. On Windows it creates and removes an isolated LocalDB database; on other systems, set `WORKPULSE_TEST_CONNECTION` to a SQL Server connection that can create and drop a temporary database.
+Run `dotnet test SkillPledgeVFBJ1.slnx` from the repository root. The xUnit suite covers domain calculations, authorization/provisioning controller regressions, and a SQL Server concurrent-approval integration scenario. The authorization tests use an isolated in-memory database. On Windows the concurrency test creates and removes an isolated LocalDB database; on other systems, set `WORKPULSE_TEST_CONNECTION` to a SQL Server connection that can create and drop a temporary database.
 
 The configured daily standard is `WorkPulse:StandardDailyHours` in `SkillPledgeVFBJ1/appsettings.json` (8 hours by default).
 
@@ -19,15 +19,17 @@ dotnet run
 
 The `http` and `https` launch profiles set `ASPNETCORE_ENVIRONMENT=Development`; the app migrates the database and seeds demo data at startup only in Development. Open the URL printed by `dotnet run` (the configured profiles use `http://localhost:5119` and `https://localhost:7001`).
 
-On a fresh or reset database, the demo accounts are:
+On a fresh or reset Development database, the seeder creates these passwordless, unconfirmed sample identities:
 
-| Account | Role | Password | Seeded profile |
+| Account | Role | Seeded profile |
 |---|---|---|---|
-| `manager@workpulse.local` | Manager | `Demo!2026` | Maja Kovač, Software Engineering, 25 vacation days |
-| `dev1@workpulse.local` | Employee | `Demo!2026` | Dev One, Software Engineering, 22 vacation days |
-| `dev2@workpulse.local` | Employee | `Demo!2026` | Dev Two, Software Engineering, 20 vacation days |
+| `maja.kovac@workpulse.test` | Manager | Maja Kovač, Software Engineering, 26 vacation days |
+| `luka.babic@workpulse.test` | Employee | Luka Babić, Software Engineering, 22 vacation days |
+| `ana.horvat@workpulse.test` | Employee | Ana Horvat, Software Engineering, 20 vacation days |
+| `ivan.maric@workpulse.test` | Manager | Ivan Marić, Finance & HR, 25 vacation days |
+| `petra.novak@workpulse.test` | Employee | Petra Novak, Product & Design, 20 vacation days |
 
-All three accounts share the Software Engineering department. Seed data includes Dev One's 10-hour work log on 2026-12-08, Dev Two's 8-hour work log on 2026-12-09, Dev One's approved annual leave for 2027-01-11 through 2027-01-13, and Dev Two's pending annual leave for 2027-02-01 through 2027-02-03. The seed dates are fixed; if they are in the past when testing, prepare equivalent future-dated data because leave submissions cannot start in the past. The example leave-request dates below assume testing around 2026-12-10; move them to future dates if necessary, preserving the stated weekday, balance, and overlap conditions.
+The seed identities intentionally have no shared/default password and cannot sign in until activated. Public self-registration is disabled. A manager creates employee profiles and receives a relative Identity setup path; combine it with the application's HTTPS base URL and deliver it over a secure channel. No email sender or manager bootstrap workflow is configured; a deployment operator must securely provision the first confirmed Manager account before interactive manager workflows are available. Seed dates are fixed; if leave dates are in the past when testing, prepare equivalent future-dated data.
 
 To reset the demo database, stop the app, then from the repository root run:
 
@@ -39,13 +41,13 @@ dotnet run
 
 The next Development startup recreates/migrates the database and seeds the accounts and sample records again. Reset between cases that approve, reject, delete, or otherwise change seeded records.
 
-## US1 — Register and log in
+## US1 — Invite and log in
 
 | ID | Steps | Expected result | Result | Issue |
 |---|---|---|---|---|
-| T01 | While signed out, open **Register**. Create a new account with a valid, unused email and a valid password; then sign out if needed and log in with that account. | Registration succeeds and the new account can sign in. |  |  |
-| T02 | Sign in as `dev1@workpulse.local` with `Demo!2026`, then sign out and try the same account with an incorrect password. | Correct credentials sign in; incorrect credentials are rejected and the login form displays an error. |  |  |
-| T03 | Open **Register** and submit the form with all fields empty. | Required-field validation is shown; no account is created. |  |  |
+| T01 | While signed out, open `/Identity/Account/Register` and submit a registration POST. | Both requests return not found; no public account is created. |  |  |
+| T02 | As a department manager, create an employee with a valid OIB, then open the returned setup link. Set a password and sign in. | The account is assigned only the Employee role, remains unavailable before setup, and can sign in after email confirmation and password setup. |  |  |
+| T03 | Try to reuse an invitation link after the account has been activated. | The setup link is rejected and cannot change the active account. |  |  |
 
 ## US2 — Log daily working hours and overtime
 
@@ -61,7 +63,7 @@ The next Development startup recreates/migrates the database and seeds the accou
 
 | ID | Steps | Expected result | Result | Issue |
 |---|---|---|---|---|
-| T09 | Sign in as an employee and open `/Employees`. Filter by Software Engineering and inspect the employee cards and department selector. | The employee list is available to the signed-in user and shows matching employee profiles, department names, and the department filter. |  |  |
+| T09 | Sign in as an employee and open `/Employees`; then test with a manager from one department. | Employees are redirected to their own profile. Managers see only their assigned department and cannot select another department. |  |  |
 | T10 | On `/Employees`, search for a string that matches no name or OIB (for example `NoSuchPerson`). | The list shows “No employees found.” |  |  |
 | T11 | While signed out, open `/Employees`. | The request redirects to Identity login; employee details are not shown. |  |  |
 

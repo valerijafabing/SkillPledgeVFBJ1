@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = $"{Model.FirstName} {Model.LastName}";
     var workLogHourBreakdowns = Model.CalculateWorkLogHourBreakdowns();
+    var isManager = ViewData["IsManager"] as bool? == true;
 }
 
 <p><a asp-action="Index">&larr; Back to employees</a></p>
@@ -19,7 +20,7 @@
         {
             <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary">+ Log Working Hours</a>
         }
-        @if (Model.IsManager)
+        @if (isManager)
         {
             <span class="badge text-bg-primary">Manager</span>
         }
@@ -33,7 +34,7 @@
     </div>
 </section>
 
-<partial name="_BonusSummary" model="Model" />
+<partial name="_BonusSummary" model="Model" view-data="ViewData" />
 
 <section class="mb-4">
     <h2 class="h4">Recent work logs</h2>

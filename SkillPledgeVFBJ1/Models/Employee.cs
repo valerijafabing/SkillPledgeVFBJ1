@@ -27,8 +27,6 @@ public class Employee
     [RegularExpression("^[0-9]{11}$", ErrorMessage = "OIB must contain exactly 11 digits.")]
     public string OIB { get; set; } = string.Empty;
 
-    public bool IsManager { get; set; }
-
     public int TeamSize { get; set; }
 
     [Range(20, int.MaxValue)]

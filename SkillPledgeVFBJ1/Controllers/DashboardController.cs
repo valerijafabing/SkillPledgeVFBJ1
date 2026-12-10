@@ -4,12 +4,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
-[Authorize]
+[Authorize(Roles = "Manager,Employee")]
 public class DashboardController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager) : Controller
@@ -21,6 +22,12 @@ public class DashboardController(
     [HttpGet]
     public async Task<IActionResult> Index()
     {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
         var user = await userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -36,7 +43,7 @@ public class DashboardController(
             .Include(item => item.WorkLogs)
             .Include(item => item.LeaveRequests)
                 .ThenInclude(request => request.LeaveType)
-            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+            .SingleOrDefaultAsync(item => item.Id == profile.EmployeeId);
         if (employee is null)
         {
             return NotFound();
@@ -69,17 +76,16 @@ public class DashboardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ClockIn()
     {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
         var user = await userManager.GetUserAsync(User);
         if (user is null)
         {
             return Challenge();
-        }
-
-        var employeeExists = await context.Employees
-            .AnyAsync(item => item.UserId == user.Id);
-        if (!employeeExists)
-        {
-            return NotFound();
         }
 
         if (ReadClockInStartedAt(user.Id).HasValue)
@@ -99,6 +105,12 @@ public class DashboardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ClockOut(DashboardClockOutViewModel model)
     {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
         var user = await userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -161,7 +173,7 @@ public class DashboardController(
 
         var employee = await context.Employees
             .Include(item => item.WorkLogs)
-            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+            .SingleOrDefaultAsync(item => item.Id == profile.EmployeeId);
         if (employee is null)
         {
             return NotFound();
