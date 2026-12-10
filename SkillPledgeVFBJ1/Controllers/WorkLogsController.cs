@@ -68,7 +68,7 @@ public class WorkLogsController(
         return View(new WorkLogFormViewModel());
     }
 
-    [Authorize]
+    [Authorize(Roles = "Manager")]
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
@@ -82,11 +82,6 @@ public class WorkLogsController(
             return NotFound();
         }
 
-        if (!await IsOwner(log))
-        {
-            return Forbid();
-        }
-
         return View(new WorkLogFormViewModel
         {
             Id = log.Id,
@@ -97,7 +92,7 @@ public class WorkLogsController(
         });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Manager")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(WorkLogFormViewModel model)
@@ -110,11 +105,6 @@ public class WorkLogsController(
         if (log is null)
         {
             return NotFound();
-        }
-
-        if (!await IsOwner(log))
-        {
-            return Forbid();
         }
 
         AddTimeRangeValidationError(model);

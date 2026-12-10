@@ -50,9 +50,12 @@
                             <td>@log.StartTime.ToString("HH:mm")–@log.EndTime.ToString("HH:mm")</td>
                             <td>@(log.Note ?? "—")</td>
                             <td>
-                                @if (ViewData["CurrentUserId"] as string == Model.UserId)
+                                @if (User.IsInRole("Manager"))
                                 {
                                     <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary btn-sm">Edit</a>
+                                }
+                                @if (ViewData["CurrentUserId"] as string == Model.UserId)
+                                {
                                     <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-danger btn-sm">Delete</a>
                                 }
                             </td>

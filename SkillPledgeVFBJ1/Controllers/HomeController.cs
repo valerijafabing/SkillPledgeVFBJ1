@@ -18,6 +18,11 @@ namespace SkillPledgeVFBJ1.Controllers
 
         public async Task<IActionResult> Index()
         {
+            if (User.IsInRole("Employee"))
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
+
             var today = DateOnly.FromDateTime(DateTime.Today);
             var departments = await _context.Departments
                 .AsNoTracking()

@@ -6,7 +6,7 @@ using SkillPledgeVFBJ1.Data;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
-[Authorize]
+[Authorize(Roles = "Manager")]
 public class EmployeesController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager) : Controller
