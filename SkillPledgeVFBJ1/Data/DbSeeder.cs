@@ -8,7 +8,6 @@ namespace SkillPledgeVFBJ1.Data;
 public static class DbSeeder
 {
     private const string DemoPassword = "Demo!2026";
-    private const string Dev2SyntheticOib = "22222222226";
 
     public static async Task SeedAsync(IServiceProvider services)
     {
@@ -20,30 +19,47 @@ public static class DbSeeder
 
         await context.Database.MigrateAsync();
 
+        if (await context.Employees.AnyAsync())
+        {
+            return;
+        }
+
         await EnsureRoleAsync(roleManager, "Manager");
         await EnsureRoleAsync(roleManager, "Employee");
 
         var engineering = await EnsureDepartmentAsync(context, "Software Engineering", "ENG");
-        await EnsureDepartmentAsync(context, "Finance & HR", "FIN");
+        var financeHr = await EnsureDepartmentAsync(context, "Finance & HR", "FIN");
+        var productDesign = await EnsureDepartmentAsync(context, "Product & Design", "PD");
         var annualVacation = await EnsureLeaveTypeAsync(
             context,
             "Paid Annual Vacation",
             deductsFromVacation: true);
-        await EnsureLeaveTypeAsync(context, "Sick Leave", deductsFromVacation: false);
+        var sickLeave = await EnsureLeaveTypeAsync(
+            context,
+            "Sick Leave",
+            deductsFromVacation: false);
         await EnsureLeaveTypeAsync(context, "Paid Personal Leave", deductsFromVacation: false);
         await EnsureLeaveTypeAsync(context, "Unpaid Leave", deductsFromVacation: false);
 
         var managerUser = await EnsureDemoUserAsync(
             userManager,
-            "manager@workpulse.local",
+            "maja.kovac@workpulse.test",
             "Manager");
         var dev1User = await EnsureDemoUserAsync(
             userManager,
-            "dev1@workpulse.local",
+            "luka.babic@workpulse.test",
             "Employee");
         var dev2User = await EnsureDemoUserAsync(
             userManager,
-            "dev2@workpulse.local",
+            "ana.horvat@workpulse.test",
+            "Employee");
+        var fin1User = await EnsureDemoUserAsync(
+            userManager,
+            "ivan.maric@workpulse.test",
+            "Manager");
+        var fin2User = await EnsureDemoUserAsync(
+            userManager,
+            "petra.novak@workpulse.test",
             "Employee");
 
         var manager = await EnsureEmployeeAsync(
@@ -51,30 +67,56 @@ public static class DbSeeder
             managerUser,
             "Maja",
             "Kovač",
-            "65220720635",
+            "48392017460",
             engineering,
             isManager: true,
-            totalVacationDays: 25);
+            totalVacationDays: 26);
         var dev1 = await EnsureEmployeeAsync(
             context,
             dev1User,
-            "Dev",
-            "One",
-            "11111111119",
+            "Luka",
+            "Babić",
+            "72613590826",
             engineering,
             isManager: false,
             totalVacationDays: 22);
         var dev2 = await EnsureEmployeeAsync(
             context,
             dev2User,
-            "Dev",
-            "Two",
-            Dev2SyntheticOib,
+            "Ana",
+            "Horvat",
+            "51938264079",
             engineering,
             isManager: false,
             totalVacationDays: 20);
+        var fin1 = await EnsureEmployeeAsync(
+            context,
+            fin1User,
+            "Ivan",
+            "Marić",
+            "83017462954",
+            financeHr,
+            isManager: true,
+            totalVacationDays: 25);
+        var fin2 = await EnsureEmployeeAsync(
+            context,
+            fin2User,
+            "Petra",
+            "Novak",
+            "29465018376",
+            productDesign,
+            isManager: false,
+            totalVacationDays: 20);
 
-        await EnsureSampleDataAsync(context, manager, dev1, dev2, annualVacation);
+        await EnsureSampleDataAsync(
+            context,
+            manager,
+            dev1,
+            dev2,
+            fin1,
+            fin2,
+            annualVacation,
+            sickLeave);
     }
 
     private static async Task EnsureRoleAsync(
@@ -209,29 +251,69 @@ public static class DbSeeder
         Employee manager,
         Employee dev1,
         Employee dev2,
-        LeaveType annualVacation)
+        Employee fin1,
+        Employee fin2,
+        LeaveType annualVacation,
+        LeaveType sickLeave)
     {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
         await EnsureWorkLogAsync(
             context,
             manager,
-            new DateOnly(2026, 12, 8),
+            today.AddDays(-1),
             new TimeOnly(8, 30),
             new TimeOnly(16, 30),
             "Sprint planning");
         await EnsureWorkLogAsync(
             context,
             dev1,
-            new DateOnly(2026, 12, 8),
+            today.AddDays(-2),
             new TimeOnly(8, 0),
-            new TimeOnly(18, 0),
-            "Ten-hour shift demonstrating overtime");
+            new TimeOnly(17, 30),
+            "Nine-and-a-half-hour shift demonstrating 1.5 hours of overtime");
         await EnsureWorkLogAsync(
             context,
             dev2,
-            new DateOnly(2026, 12, 9),
+            today.AddDays(-3),
+            new TimeOnly(8, 0),
+            new TimeOnly(18, 30),
+            "Ten-and-a-half-hour shift demonstrating 2.5 hours of overtime");
+        await EnsureWorkLogAsync(
+            context,
+            fin1,
+            today.AddDays(-4),
             new TimeOnly(9, 0),
             new TimeOnly(17, 0),
+            "Monthly reporting");
+        await EnsureWorkLogAsync(
+            context,
+            fin2,
+            today.AddDays(-5),
+            new TimeOnly(8, 30),
+            new TimeOnly(16, 30),
+            "Payroll review");
+        await EnsureWorkLogAsync(
+            context,
+            dev1,
+            today.AddDays(-7),
+            new TimeOnly(9, 0),
+            new TimeOnly(17, 30),
+            "Code review and testing");
+        await EnsureWorkLogAsync(
+            context,
+            dev2,
+            today.AddDays(-9),
+            new TimeOnly(8, 0),
+            new TimeOnly(16, 0),
             "Feature development");
+        await EnsureWorkLogAsync(
+            context,
+            fin1,
+            today.AddDays(-12),
+            new TimeOnly(8, 30),
+            new TimeOnly(18, 0),
+            "Quarterly close demonstrating 1.5 hours of overtime");
 
         await EnsureLeaveRequestAsync(
             context,
@@ -242,10 +324,24 @@ public static class DbSeeder
             LeaveStatus.Approved);
         await EnsureLeaveRequestAsync(
             context,
+            fin2,
+            sickLeave,
+            new DateOnly(2027, 2, 8),
+            new DateOnly(2027, 2, 9),
+            LeaveStatus.Approved);
+        await EnsureLeaveRequestAsync(
+            context,
+            dev1,
+            annualVacation,
+            new DateOnly(2027, 3, 15),
+            new DateOnly(2027, 3, 17),
+            LeaveStatus.Pending);
+        await EnsureLeaveRequestAsync(
+            context,
             dev2,
             annualVacation,
-            new DateOnly(2027, 2, 1),
-            new DateOnly(2027, 2, 3),
+            new DateOnly(2027, 3, 16),
+            new DateOnly(2027, 3, 18),
             LeaveStatus.Pending);
     }
 
