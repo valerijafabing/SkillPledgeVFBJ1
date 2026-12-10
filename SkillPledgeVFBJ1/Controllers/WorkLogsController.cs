@@ -14,6 +14,54 @@ public class WorkLogsController(
 {
     [Authorize]
     [HttpGet]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var log = await context.WorkLogs
+            .Include(workLog => workLog.EmployeeProfile)
+            .SingleOrDefaultAsync(workLog => workLog.Id == id);
+
+        if (log is null)
+        {
+            return NotFound();
+        }
+
+        if (!await IsOwner(log))
+        {
+            return Forbid();
+        }
+
+        return View(log);
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ActionName("Delete")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteConfirmed(int id)
+    {
+        var log = await context.WorkLogs
+            .Include(workLog => workLog.EmployeeProfile)
+            .SingleOrDefaultAsync(workLog => workLog.Id == id);
+
+        if (log is null)
+        {
+            return NotFound();
+        }
+
+        if (!await IsOwner(log))
+        {
+            return Forbid();
+        }
+
+        var employeeProfileId = log.EmployeeProfileId;
+        context.WorkLogs.Remove(log);
+        await context.SaveChangesAsync();
+
+        return RedirectToAction("Details", "Employees", new { id = employeeProfileId });
+    }
+
+    [Authorize]
+    [HttpGet]
     public IActionResult Create()
     {
         return View(new WorkLogFormViewModel());
@@ -80,5 +128,11 @@ public class WorkLogsController(
         await context.SaveChangesAsync();
 
         return RedirectToAction("Details", "Employees", new { id = employeeProfile.Id });
+    }
+
+    private async Task<bool> IsOwner(WorkLog log)
+    {
+        var user = await userManager.GetUserAsync(User);
+        return user is not null && log.EmployeeProfile.UserId == user.Id;
     }
 }
