@@ -1,0 +1,24 @@
+@model SkillPledgeVFBJ1.Models.EmployeeProfile
+@using System.Globalization
+@{
+    var currentMonth = DateOnly.FromDateTime(DateTime.Today);
+    var monthlyHours = Model.WorkLogs
+        .Where(log => log.Date.Year == currentMonth.Year && log.Date.Month == currentMonth.Month)
+        .Sum(log => (log.EndTime - log.StartTime).TotalHours);
+    var overtimeHours = Math.Max(0, monthlyHours - 160);
+}
+
+<section class="border rounded p-3 mb-3">
+    <h2 class="h5">Monthly bonus and overtime</h2>
+    @if (Model.IsManager)
+    {
+        var managerAllowance = 150 + 15 * Model.TeamSize;
+        <p class="mb-0 text-success"><strong>Manager allowance:</strong> @managerAllowance.ToString("F2", CultureInfo.InvariantCulture) EUR</p>
+    }
+    else
+    {
+        var bonus = overtimeHours * 8.50;
+        <p><strong>Overtime:</strong> <span class="text-success">@(overtimeHours == 0 ? "0.00 h" : $"{overtimeHours.ToString("F2", CultureInfo.InvariantCulture)} overtime hours")</span></p>
+        <p class="mb-0 text-success"><strong>Bonus:</strong> @bonus.ToString("F2", CultureInfo.InvariantCulture) EUR</p>
+    }
+</section>

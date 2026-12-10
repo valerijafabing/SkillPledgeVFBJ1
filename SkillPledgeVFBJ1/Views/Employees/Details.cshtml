@@ -28,6 +28,8 @@
     </div>
 </section>
 
+<partial name="_BonusSummary" model="Model" />
+
 <section class="mb-4">
     <h2 class="h4">Recent work logs</h2>
     <p><strong>Total logged hours:</strong> @Model.WorkLogs.Sum(log => (log.EndTime - log.StartTime).TotalHours).ToString("0.##")</p>

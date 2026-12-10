@@ -76,6 +76,7 @@ else
                         {
                             <p class="mb-3"><strong>Team size:</strong> @employee.TeamSize</p>
                         }
+                        <partial name="_BonusSummary" model="employee" />
                         <a asp-action="Details" asp-route-id="@employee.Id" class="btn btn-outline-primary">View profile</a>
                     </div>
                 </article>
