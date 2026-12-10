@@ -68,18 +68,93 @@ public class WorkLogsController(
     }
 
     [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> Edit(int id)
+    {
+        var log = await context.WorkLogs
+            .Include(workLog => workLog.EmployeeProfile)
+            .SingleOrDefaultAsync(workLog => workLog.Id == id);
+
+        if (log is null)
+        {
+            return NotFound();
+        }
+
+        if (!await IsOwner(log))
+        {
+            return Forbid();
+        }
+
+        return View(new WorkLogFormViewModel
+        {
+            Id = log.Id,
+            Date = log.Date,
+            StartTime = log.StartTime,
+            EndTime = log.EndTime,
+            Note = log.Note
+        });
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(WorkLogFormViewModel model)
+    {
+        var log = await context.WorkLogs
+            .Include(workLog => workLog.EmployeeProfile)
+            .SingleOrDefaultAsync(workLog => workLog.Id == model.Id);
+
+        if (log is null)
+        {
+            return NotFound();
+        }
+
+        if (!await IsOwner(log))
+        {
+            return Forbid();
+        }
+
+        AddTimeRangeValidationError(model);
+
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var date = model.Date!.Value;
+        var startTime = model.StartTime!.Value;
+        var endTime = model.EndTime!.Value;
+
+        var overlapsExistingLog = await context.WorkLogs.AnyAsync(workLog =>
+            workLog.EmployeeProfileId == log.EmployeeProfileId &&
+            workLog.Date == date &&
+            workLog.Id != model.Id &&
+            startTime < workLog.EndTime &&
+            endTime > workLog.StartTime);
+        if (overlapsExistingLog)
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                "This shift overlaps with an existing work log on the selected date");
+            return View(model);
+        }
+
+        log.Date = date;
+        log.StartTime = startTime;
+        log.EndTime = endTime;
+        log.Note = model.Note;
+
+        await context.SaveChangesAsync();
+
+        return RedirectToAction("Details", "Employees", new { id = log.EmployeeProfileId });
+    }
+
+    [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(WorkLogFormViewModel model)
     {
-        if (model.StartTime.HasValue &&
-            model.EndTime.HasValue &&
-            model.EndTime.Value <= model.StartTime.Value)
-        {
-            ModelState.AddModelError(
-                nameof(model.EndTime),
-                "End time must be strictly after start time");
-        }
+        AddTimeRangeValidationError(model);
 
         if (!ModelState.IsValid)
         {
@@ -128,6 +203,18 @@ public class WorkLogsController(
         await context.SaveChangesAsync();
 
         return RedirectToAction("Details", "Employees", new { id = employeeProfile.Id });
+    }
+
+    private void AddTimeRangeValidationError(WorkLogFormViewModel model)
+    {
+        if (model.StartTime.HasValue &&
+            model.EndTime.HasValue &&
+            model.EndTime.Value <= model.StartTime.Value)
+        {
+            ModelState.AddModelError(
+                nameof(model.EndTime),
+                "End time must be strictly after start time");
+        }
     }
 
     private async Task<bool> IsOwner(WorkLog log)
