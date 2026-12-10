@@ -71,7 +71,10 @@
                             <td>@log.CalculateDurationHours().ToString("0.##")</td>
                             <td>@log.CalculateOvertimeHours().ToString("0.##")</td>
                             <td class="text-nowrap">
-                                <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary btn-sm">Edit</a>
+                                @if (User.IsInRole("Manager"))
+                                {
+                                    <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary btn-sm">Edit</a>
+                                }
                                 <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-danger btn-sm">Delete</a>
                             </td>
                         </tr>
