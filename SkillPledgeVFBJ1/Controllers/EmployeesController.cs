@@ -1,10 +1,13 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
-public class EmployeesController(ApplicationDbContext context) : Controller
+public class EmployeesController(
+    ApplicationDbContext context,
+    UserManager<IdentityUser> userManager) : Controller
 {
     public async Task<IActionResult> Index()
     {
@@ -26,6 +29,14 @@ public class EmployeesController(ApplicationDbContext context) : Controller
             .Include(profile => profile.LeaveRequests)
             .SingleOrDefaultAsync(profile => profile.Id == id);
 
-        return employee is null ? NotFound() : View(employee);
+        if (employee is null)
+        {
+            return NotFound();
+        }
+
+        var user = await userManager.GetUserAsync(User);
+        ViewData["CurrentUserId"] = user?.Id;
+
+        return View(employee);
     }
 }

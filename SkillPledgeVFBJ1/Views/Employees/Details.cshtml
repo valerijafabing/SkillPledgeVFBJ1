@@ -30,6 +30,7 @@
 
 <section class="mb-4">
     <h2 class="h4">Recent work logs</h2>
+    <p><strong>Total logged hours:</strong> @Model.WorkLogs.Sum(log => (log.EndTime - log.StartTime).TotalHours).ToString("0.##")</p>
     @if (Model.WorkLogs.Count == 0)
     {
         <p class="text-muted">No work logs yet.</p>
@@ -38,7 +39,7 @@
     {
         <div class="table-responsive">
             <table class="table table-striped">
-                <thead><tr><th>Date</th><th>Hours</th><th>Note</th></tr></thead>
+                <thead><tr><th>Date</th><th>Hours</th><th>Note</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var log in Model.WorkLogs.OrderBy(log => log.Date).ThenBy(log => log.StartTime))
                     {
@@ -46,6 +47,12 @@
                             <td>@log.Date.ToString("yyyy-MM-dd")</td>
                             <td>@log.StartTime.ToString("HH:mm")–@log.EndTime.ToString("HH:mm")</td>
                             <td>@(log.Note ?? "—")</td>
+                            <td>
+                                @if (ViewData["CurrentUserId"] as string == Model.UserId)
+                                {
+                                    <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-danger btn-sm">Delete</a>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>

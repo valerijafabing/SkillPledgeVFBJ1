@@ -1,0 +1,24 @@
+@model SkillPledgeVFBJ1.Models.WorkLog
+@{
+    ViewData["Title"] = "Delete work log";
+}
+
+<h1>Delete work log</h1>
+<p>Are you sure you want to delete this work log?</p>
+
+<dl class="row">
+    <dt class="col-sm-3">Date</dt>
+    <dd class="col-sm-9">@Model.Date.ToString("yyyy-MM-dd")</dd>
+    <dt class="col-sm-3">Start time</dt>
+    <dd class="col-sm-9">@Model.StartTime.ToString("HH:mm")</dd>
+    <dt class="col-sm-3">End time</dt>
+    <dd class="col-sm-9">@Model.EndTime.ToString("HH:mm")</dd>
+    <dt class="col-sm-3">Duration</dt>
+    <dd class="col-sm-9">@((Model.EndTime - Model.StartTime).TotalHours.ToString("0.##")) hours</dd>
+</dl>
+
+<form asp-action="Delete" method="post">
+    <input type="hidden" asp-for="Id" />
+    <button type="submit" class="btn btn-danger">Delete</button>
+    <a asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeProfileId" class="btn btn-outline-secondary">Cancel</a>
+</form>
