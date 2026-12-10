@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -72,6 +74,57 @@ public class EmployeesController(
         return View(employees);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ExportPayrollCsv()
+    {
+        var reportDate = DateTime.Today;
+        var today = DateOnly.FromDateTime(reportDate);
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var nextMonthStart = monthStart.AddMonths(1);
+
+        var employees = await context.Employees
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(employee => employee.Department)
+            .Include(employee => employee.WorkLogs
+                .Where(workLog =>
+                    workLog.Date >= monthStart &&
+                    workLog.Date < nextMonthStart))
+            .Include(employee => employee.LeaveRequests
+                .Where(request => request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Approved))
+                .ThenInclude(request => request.LeaveType)
+            .OrderBy(employee => employee.LastName)
+            .ThenBy(employee => employee.FirstName)
+            .ToListAsync();
+
+        var csv = new StringBuilder();
+        csv.AppendLine("OIB,FirstName,LastName,Department,Role,TotalWorkedHours,OvertimeHours,TotalVacationDays,RemainingVacationDays");
+
+        foreach (var employee in employees)
+        {
+            var fields = new[]
+            {
+                employee.OIB,
+                employee.FirstName,
+                employee.LastName,
+                employee.Department.Name,
+                employee.IsManager ? "Manager" : "Employee",
+                employee.CalculateTotalWorkedHours().ToString("0.##", CultureInfo.InvariantCulture),
+                employee.CalculateTotalOvertimeHours().ToString("0.##", CultureInfo.InvariantCulture),
+                employee.TotalVacationDays.ToString(CultureInfo.InvariantCulture),
+                employee.CalculateRemainingVacationDays().ToString(CultureInfo.InvariantCulture)
+            };
+            csv.AppendLine(string.Join(",", fields.Select(EscapeCsvField)));
+        }
+
+        var content = Encoding.UTF8.GetPreamble()
+            .Concat(Encoding.UTF8.GetBytes(csv.ToString()))
+            .ToArray();
+        var fileName = $"WorkPulse_Payroll_{reportDate:yyyy_MM}.csv";
+
+        return File(content, "text/csv", fileName);
+    }
+
     public async Task<IActionResult> Details(int id)
     {
         var employee = await context.Employees
@@ -91,5 +144,18 @@ public class EmployeesController(
         ViewData["CurrentUserId"] = user?.Id;
 
         return View(employee);
+    }
+
+    private static string EscapeCsvField(string value)
+    {
+        if (!value.Contains(',') &&
+            !value.Contains('"') &&
+            !value.Contains('\r') &&
+            !value.Contains('\n'))
+        {
+            return value;
+        }
+
+        return $"\"{value.Replace("\"", "\"\"")}\"";
     }
 }

@@ -8,6 +8,10 @@
         <h1>Operations Command Center</h1>
         <p class="text-muted mb-0">Pending approvals, upcoming absences, and department capacity.</p>
     </div>
+    @if (User.IsInRole("Manager"))
+    {
+        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-outline-success">Export Payroll CSV</a>
+    }
 </div>
 
 <section class="mb-5" aria-labelledby="pending-approvals">
