@@ -10,6 +10,7 @@ public class EmployeesController(ApplicationDbContext context) : Controller
     {
         var employees = await context.EmployeeProfiles
             .AsNoTracking()
+            .Include(profile => profile.WorkLogs)
             .OrderBy(profile => profile.LastName)
             .ThenBy(profile => profile.FirstName)
             .ToListAsync();
