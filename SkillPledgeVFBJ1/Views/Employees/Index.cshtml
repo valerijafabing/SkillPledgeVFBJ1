@@ -5,6 +5,7 @@
     var departmentId = ViewData["DepartmentId"] as int?;
     var sort = ViewData["Sort"] as string ?? "name";
     var departments = ViewData["Departments"] as IReadOnlyList<SkillPledgeVFBJ1.Models.Department> ?? [];
+    var managerUserIds = ViewData["ManagerUserIds"] as IReadOnlySet<string> ?? new HashSet<string>();
 }
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -17,6 +18,7 @@
         @if (User.IsInRole("Manager"))
         {
             <a asp-action="ExportPayrollCsv" class="btn btn-outline-success">Export Payroll CSV</a>
+            <a asp-action="Create" class="btn btn-primary">Add employee</a>
         }
         @if (User.Identity?.IsAuthenticated == true)
         {
@@ -69,20 +71,21 @@ else
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
                                 <h2 class="h5 mb-1">@employee.FirstName @employee.LastName</h2>
-                                <p class="text-muted mb-3">@employee.Department.Name | @(employee.IsManager ? "Manager" : "Employee")</p>
+                                <p class="text-muted mb-3">@employee.Department.Name | @(managerUserIds.Contains(employee.UserId) ? "Manager" : "Employee")</p>
                             </div>
-                            @if (employee.IsManager)
+                            @if (managerUserIds.Contains(employee.UserId))
                             {
                                 <span class="badge text-bg-primary">Manager</span>
                             }
                         </div>
                         <partial name="_LeaveProgress" model="employee" />
                         <p class="mb-3"><strong>Total logged hours:</strong> @employee.CalculateTotalWorkedHours().ToString("0.##")</p>
-                        @if (employee.IsManager)
+                        @if (managerUserIds.Contains(employee.UserId))
                         {
                             <p class="mb-3"><strong>Team size:</strong> @employee.TeamSize</p>
                         }
-                        <partial name="_BonusSummary" model="employee" />
+                        ViewData["IsManager"] = managerUserIds.Contains(employee.UserId);
+                        <partial name="_BonusSummary" model="employee" view-data="ViewData" />
                         <a asp-action="Details" asp-route-id="@employee.Id" class="btn btn-outline-primary">View profile</a>
                     </div>
                 </article>

@@ -106,6 +106,14 @@ public class LeaveApprovalConcurrencyTests
             OIB = "10000000001",
             DepartmentId = department.Id
         };
+        var managerEmployee = new Employee
+        {
+            UserId = manager.Id,
+            FirstName = "Manager",
+            LastName = "User",
+            OIB = "30000000003",
+            DepartmentId = department.Id
+        };
         var secondEmployee = new Employee
         {
             UserId = secondUser.Id,
@@ -114,7 +122,7 @@ public class LeaveApprovalConcurrencyTests
             OIB = "10000000002",
             DepartmentId = department.Id
         };
-        context.Employees.AddRange(firstEmployee, secondEmployee);
+        context.Employees.AddRange(managerEmployee, firstEmployee, secondEmployee);
         await context.SaveChangesAsync();
 
         var start = DateOnly.FromDateTime(DateTime.Today).AddDays(14);

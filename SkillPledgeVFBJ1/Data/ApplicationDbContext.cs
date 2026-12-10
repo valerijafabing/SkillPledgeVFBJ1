@@ -24,9 +24,6 @@ namespace SkillPledgeVFBJ1.Data
                 .HasIndex(employee => employee.OIB)
                 .IsUnique();
             builder.Entity<Employee>()
-                .Property(employee => employee.IsManager)
-                .HasDefaultValue(false);
-            builder.Entity<Employee>()
                 .Property(employee => employee.TeamSize)
                 .HasDefaultValue(0);
             builder.Entity<Employee>()

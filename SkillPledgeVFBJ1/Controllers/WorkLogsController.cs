@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
+[Authorize(Roles = "Manager,Employee")]
 public class WorkLogsController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager) : Controller
@@ -16,19 +18,22 @@ public class WorkLogsController(
     [HttpGet]
     public async Task<IActionResult> Delete(int id)
     {
-        var log = await context.WorkLogs
-            .AsNoTracking()
-            .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog => workLog.Id == id);
-
-        if (log is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        if (!await IsOwner(log))
+        var log = await context.WorkLogs
+            .AsNoTracking()
+            .Include(workLog => workLog.Employee)
+            .SingleOrDefaultAsync(workLog =>
+                workLog.Id == id &&
+                workLog.EmployeeId == profile.EmployeeId);
+
+        if (log is null)
         {
-            return Forbid();
+            return NotFound();
         }
 
         return View(log);
@@ -40,18 +45,21 @@ public class WorkLogsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteConfirmed(int id)
     {
-        var log = await context.WorkLogs
-            .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog => workLog.Id == id);
-
-        if (log is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        if (!await IsOwner(log))
+        var log = await context.WorkLogs
+            .Include(workLog => workLog.Employee)
+            .SingleOrDefaultAsync(workLog =>
+                workLog.Id == id &&
+                workLog.EmployeeId == profile.EmployeeId);
+
+        if (log is null)
         {
-            return Forbid();
+            return NotFound();
         }
 
         var employeeId = log.EmployeeId;
@@ -63,8 +71,13 @@ public class WorkLogsController(
 
     [Authorize]
     [HttpGet]
-    public IActionResult Create()
+    public async Task<IActionResult> Create()
     {
+        if (await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User) is null)
+        {
+            return NotFound();
+        }
+
         return View(new WorkLogFormViewModel());
     }
 
@@ -72,10 +85,18 @@ public class WorkLogsController(
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
+
         var log = await context.WorkLogs
             .AsNoTracking()
             .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog => workLog.Id == id);
+            .SingleOrDefaultAsync(workLog =>
+                workLog.Id == id &&
+                workLog.Employee.DepartmentId == manager.DepartmentId);
 
         if (log is null)
         {
@@ -98,10 +119,18 @@ public class WorkLogsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(WorkLogFormViewModel model)
     {
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
+
         var log = await context.WorkLogs
             .Include(workLog => workLog.Employee)
                 .ThenInclude(employee => employee.WorkLogs)
-            .SingleOrDefaultAsync(workLog => workLog.Id == model.Id);
+            .SingleOrDefaultAsync(workLog =>
+                workLog.Id == model.Id &&
+                workLog.Employee.DepartmentId == manager.DepartmentId);
 
         if (log is null)
         {
@@ -154,16 +183,15 @@ public class WorkLogsController(
         var startTime = model.StartTime!.Value;
         var endTime = model.EndTime!.Value;
 
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
-            return Challenge();
+            return NotFound();
         }
 
         var employee = await context.Employees
-            .AsNoTracking()
             .Include(item => item.WorkLogs)
-            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+            .SingleOrDefaultAsync(item => item.Id == profile.EmployeeId);
         if (employee is null)
         {
             return NotFound();
@@ -215,9 +243,4 @@ public class WorkLogsController(
         }
     }
 
-    private async Task<bool> IsOwner(WorkLog log)
-    {
-        var user = await userManager.GetUserAsync(User);
-        return user is not null && log.Employee.UserId == user.Id;
-    }
 }

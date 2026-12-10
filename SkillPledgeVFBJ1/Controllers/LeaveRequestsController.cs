@@ -7,12 +7,14 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
 [Authorize]
+[Authorize(Roles = "Manager,Employee")]
 public class LeaveRequestsController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager) : Controller
@@ -20,21 +22,26 @@ public class LeaveRequestsController(
     [HttpGet]
     public async Task<IActionResult> Index()
     {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return User.IsInRole("Manager") ? Forbid() : NotFound();
+        }
+
         var requests = context.LeaveRequests
             .AsNoTracking()
             .Include(request => request.Employee)
             .Include(request => request.LeaveType)
             .AsQueryable();
 
-        if (!User.IsInRole("Manager"))
+        if (User.IsInRole("Manager"))
         {
-            var user = await userManager.GetUserAsync(User);
-            if (user is null)
-            {
-                return Challenge();
-            }
-
-            requests = requests.Where(request => request.Employee.UserId == user.Id);
+            requests = requests.Where(request =>
+                request.Employee.DepartmentId == profile.DepartmentId);
+        }
+        else
+        {
+            requests = requests.Where(request => request.EmployeeId == profile.EmployeeId);
         }
 
         var requestList = await requests
@@ -64,6 +71,17 @@ public class LeaveRequestsController(
     [Authorize(Roles = "Manager")]
     public async Task<IActionResult> LeaveCalendar(int? year, int? month, int? departmentId)
     {
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
+
+        if (departmentId.HasValue && departmentId.Value != manager.DepartmentId)
+        {
+            return NotFound();
+        }
+
         var today = DateTime.Today;
         var selectedYear = year is >= 1 and <= 9999 ? year.Value : today.Year;
         var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
@@ -74,6 +92,7 @@ public class LeaveRequestsController(
 
         var departments = await context.Departments
             .AsNoTracking()
+            .Where(department => department.Id == manager.DepartmentId)
             .OrderBy(department => department.Name)
             .Select(department => new LeaveCalendarDepartmentViewModel
             {
@@ -82,18 +101,10 @@ public class LeaveRequestsController(
             })
             .ToListAsync();
 
-        var selectedDepartmentId = departmentId.HasValue &&
-            departments.Any(department => department.Id == departmentId.Value)
-                ? departmentId
-                : null;
+        var selectedDepartmentId = manager.DepartmentId;
         var employeeQuery = context.Employees
             .AsNoTracking()
-            .AsQueryable();
-        if (selectedDepartmentId.HasValue)
-        {
-            employeeQuery = employeeQuery.Where(
-                employee => employee.DepartmentId == selectedDepartmentId.Value);
-        }
+            .Where(employee => employee.DepartmentId == manager.DepartmentId);
 
         var employees = await employeeQuery
             .OrderBy(employee => employee.Department.Name)
@@ -116,11 +127,8 @@ public class LeaveRequestsController(
                  request.Status == LeaveStatus.Pending) &&
                 request.StartDate <= monthEnd &&
                 request.EndDate >= monthStart);
-        if (selectedDepartmentId.HasValue)
-        {
-            leaveQuery = leaveQuery.Where(
-                request => request.Employee.DepartmentId == selectedDepartmentId.Value);
-        }
+        leaveQuery = leaveQuery.Where(
+            request => request.Employee.DepartmentId == manager.DepartmentId);
 
         var leaveRequests = await leaveQuery
             .Select(request => new LeaveCalendarRequestViewModel
@@ -216,6 +224,11 @@ public class LeaveRequestsController(
     [HttpGet]
     public async Task<IActionResult> Create()
     {
+        if (await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User) is null)
+        {
+            return NotFound();
+        }
+
         var user = await userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -239,6 +252,12 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(LeaveRequestFormViewModel model)
     {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
         AddDateRangeValidationError(model);
         if (model.StartDate.HasValue &&
             model.StartDate.Value < DateOnly.FromDateTime(DateTime.Today))
@@ -268,7 +287,7 @@ public class LeaveRequestsController(
             return View(model);
         }
 
-        var user = await userManager.GetUserAsync(User);
+        var user = await userManager.FindByIdAsync(profile.UserId);
         if (user is null)
         {
             return Challenge();
@@ -278,7 +297,7 @@ public class LeaveRequestsController(
             IsolationLevel.Serializable);
         var employeeDetails = await context.Employees
             .AsNoTracking()
-            .Where(item => item.UserId == user.Id)
+            .Where(item => item.Id == profile.EmployeeId)
             .Select(item => new { item.Id, item.DepartmentId })
             .SingleOrDefaultAsync();
         if (employeeDetails is null)
@@ -362,14 +381,17 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id)
     {
-        if (!User.IsInRole("Manager"))
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
         {
             return Forbid();
         }
 
         var requestDetails = await context.LeaveRequests
             .AsNoTracking()
-            .Where(leaveRequest => leaveRequest.Id == id)
+            .Where(leaveRequest =>
+                leaveRequest.Id == id &&
+                leaveRequest.Employee.DepartmentId == manager.DepartmentId)
             .Select(leaveRequest => new
             {
                 leaveRequest.Employee.DepartmentId,
@@ -405,7 +427,9 @@ public class LeaveRequestsController(
                 .ThenInclude(employee => employee.LeaveRequests)
                     .ThenInclude(existingRequest => existingRequest.LeaveType)
             .Include(leaveRequest => leaveRequest.LeaveType)
-            .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == id);
+            .SingleOrDefaultAsync(leaveRequest =>
+                leaveRequest.Id == id &&
+                leaveRequest.Employee.DepartmentId == manager.DepartmentId);
         if (request is null)
         {
             return NotFound();
@@ -476,7 +500,8 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reject(LeaveReviewViewModel model)
     {
-        if (!User.IsInRole("Manager"))
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
         {
             return Forbid();
         }
@@ -489,7 +514,9 @@ public class LeaveRequestsController(
 
         var requestDetails = await context.LeaveRequests
             .AsNoTracking()
-            .Where(leaveRequest => leaveRequest.Id == model.Id)
+            .Where(leaveRequest =>
+                leaveRequest.Id == model.Id &&
+                leaveRequest.Employee.DepartmentId == manager.DepartmentId)
             .Select(leaveRequest => new
             {
                 leaveRequest.Employee.DepartmentId,
@@ -521,7 +548,9 @@ public class LeaveRequestsController(
         }
 
         var request = await context.LeaveRequests
-            .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == model.Id);
+            .SingleOrDefaultAsync(leaveRequest =>
+                leaveRequest.Id == model.Id &&
+                leaveRequest.Employee.DepartmentId == manager.DepartmentId);
         if (request is null)
         {
             return NotFound();
@@ -548,23 +577,20 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Withdraw(int id, string? returnUrl = null)
     {
-        var request = await context.LeaveRequests
-            .Include(leaveRequest => leaveRequest.Employee)
-            .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == id);
-        if (request is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
+        var request = await context.LeaveRequests
+            .Include(leaveRequest => leaveRequest.Employee)
+            .SingleOrDefaultAsync(leaveRequest =>
+                leaveRequest.Id == id &&
+                leaveRequest.EmployeeId == profile.EmployeeId);
+        if (request is null)
         {
-            return Challenge();
-        }
-
-        if (request.Employee.UserId != user.Id)
-        {
-            return Forbid();
+            return NotFound();
         }
 
         if (request.Status != LeaveStatus.Pending)
