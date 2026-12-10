@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace SkillPledgeVFBJ1.Models;
 
@@ -10,6 +11,7 @@ public class Employee
     [Required]
     public string UserId { get; set; } = string.Empty;
 
+    [ValidateNever]
     public IdentityUser User { get; set; } = null!;
 
     [Required]
@@ -34,10 +36,13 @@ public class Employee
 
     public int DepartmentId { get; set; }
 
+    [ValidateNever]
     public Department Department { get; set; } = null!;
 
+    [ValidateNever]
     public List<WorkLog> WorkLogs { get; set; } = [];
 
+    [ValidateNever]
     public List<LeaveRequest> LeaveRequests { get; set; } = [];
 
     public int CalculateRemainingVacationDays()

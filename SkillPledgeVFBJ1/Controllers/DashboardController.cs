@@ -156,6 +156,7 @@ public class DashboardController(
         var workLog = new WorkLog
         {
             EmployeeId = employee.Id,
+            Employee = employee,
             Date = today,
             StartTime = startTime,
             EndTime = endTime

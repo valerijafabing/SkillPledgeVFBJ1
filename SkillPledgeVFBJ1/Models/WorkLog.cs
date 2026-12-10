@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace SkillPledgeVFBJ1.Models;
 
@@ -8,6 +9,7 @@ public class WorkLog
 
     public int EmployeeId { get; set; }
 
+    [ValidateNever]
     public Employee Employee { get; set; } = null!;
 
     public DateOnly Date { get; set; }
