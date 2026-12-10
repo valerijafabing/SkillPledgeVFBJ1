@@ -1,0 +1,168 @@
+@model LeaveCalendarViewModel
+@{
+    ViewData["Title"] = "Team Calendar";
+}
+
+<style>
+    .leave-calendar {
+        min-width: max-content;
+    }
+
+    .leave-calendar th,
+    .leave-calendar td {
+        min-width: 3.25rem;
+        text-align: center;
+        vertical-align: middle;
+    }
+
+    .leave-calendar .employee-column {
+        min-width: 12rem;
+        text-align: left;
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background-color: var(--bs-body-bg);
+    }
+
+    .leave-calendar thead .employee-column {
+        z-index: 2;
+    }
+
+    .leave-calendar .weekend-column {
+        background-color: #f1f3f5;
+    }
+
+    .leave-calendar .leave-approved {
+        background-color: #b7e4c7;
+    }
+
+    .leave-calendar .leave-pending {
+        background: repeating-linear-gradient(
+            135deg,
+            #fff3cd,
+            #fff3cd 6px,
+            #ffe69c 6px,
+            #ffe69c 12px);
+    }
+
+    .leave-calendar .overlap-header {
+        background-color: #f8d7da;
+        color: #842029;
+    }
+
+    .leave-calendar .overlap-label {
+        font-size: .65rem;
+        font-weight: 600;
+        white-space: normal;
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <h1 class="mb-0">Department leave calendar</h1>
+    <div class="d-flex align-items-center gap-2">
+        @if (Model.HasPreviousMonth)
+        {
+            <a class="btn btn-outline-secondary"
+               asp-action="LeaveCalendar"
+               asp-route-year="@Model.PreviousYear"
+               asp-route-month="@Model.PreviousMonth"
+               asp-route-departmentId="@Model.DepartmentId"
+               aria-label="Previous month">Previous</a>
+        }
+        else
+        {
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true">Previous</span>
+        }
+        <h2 class="h4 mb-0">@Model.MonthLabel</h2>
+        @if (Model.HasNextMonth)
+        {
+            <a class="btn btn-outline-secondary"
+               asp-action="LeaveCalendar"
+               asp-route-year="@Model.NextYear"
+               asp-route-month="@Model.NextMonth"
+               asp-route-departmentId="@Model.DepartmentId"
+               aria-label="Next month">Next</a>
+        }
+        else
+        {
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true">Next</span>
+        }
+    </div>
+</div>
+
+<form asp-action="LeaveCalendar" method="get" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="year" value="@Model.Year" />
+    <input type="hidden" name="month" value="@Model.Month" />
+    <div class="col-auto">
+        <label for="departmentId" class="form-label">Department</label>
+        <select id="departmentId" name="departmentId" asp-items="Model.DepartmentOptions" class="form-select"></select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Filter</button>
+    </div>
+</form>
+
+<div class="d-flex flex-wrap gap-3 small mb-2" aria-label="Calendar legend">
+    <span><span class="d-inline-block border border-success-subtle leave-approved me-1" style="width: 1rem; height: 1rem;"></span>Approved</span>
+    <span><span class="d-inline-block border border-warning-subtle leave-pending me-1" style="width: 1rem; height: 1rem;"></span>Pending</span>
+    <span><span class="d-inline-block border overlap-header me-1" style="width: 1rem; height: 1rem;"></span>Department overlap</span>
+</div>
+
+@if (Model.Departments.Count == 0 || Model.Departments.All(department => department.Employees.Count == 0))
+{
+    <p class="text-muted">No employees found for this department.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-bordered table-sm leave-calendar">
+            <thead>
+                <tr>
+                    <th scope="col" class="employee-column">Employee</th>
+                    @foreach (var day in Model.Days)
+                    {
+                        var overlapTitle = $"Overlap: {string.Join(", ", day.OverlapDepartments)}";
+                        <th scope="col"
+                            class="@(day.OverlapDepartments.Count > 0 ? "overlap-header" : "") @(day.IsWeekend ? "weekend-column" : "")"
+                            title="@(day.OverlapDepartments.Count > 0 ? overlapTitle : day.Date.ToString("dddd, MMMM d"))"
+                            aria-label="@(day.OverlapDepartments.Count > 0 ? $"{day.Date.ToString("dddd, MMMM d")}. {overlapTitle}" : day.Date.ToString("dddd, MMMM d"))">
+                            <div>@day.Date.Day</div>
+                            <div class="small fw-normal">@day.Date.ToString("ddd")</div>
+                            @if (day.OverlapDepartments.Count > 0)
+                            {
+                                <div class="overlap-label"><span aria-hidden="true">⚠</span> Overlap</div>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var department in Model.Departments.Where(department => department.Employees.Count > 0))
+                {
+                    <tr class="table-secondary">
+                        <th scope="rowgroup" colspan="@(Model.Days.Count + 1)" class="text-start">@department.Name</th>
+                    </tr>
+                    @foreach (var employee in department.Employees)
+                    {
+                        <tr>
+                            <th scope="row" class="employee-column">@employee.Name</th>
+                            @foreach (var day in Model.Days)
+                            {
+                                var hasCell = employee.CellsByDay.TryGetValue(day.Date.Day, out var cell);
+                                var cellClass = hasCell
+                                    ? cell!.IsApproved ? "leave-approved" : cell.IsPending ? "leave-pending" : ""
+                                    : day.IsWeekend ? "weekend-column" : "";
+                                <td class="@cellClass" title="@(hasCell ? cell!.Tooltip : null)">
+                                    @if (hasCell)
+                                    {
+                                        <span class="visually-hidden">@(cell!.IsApproved ? "Approved" : "Pending"): @cell.Tooltip</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}

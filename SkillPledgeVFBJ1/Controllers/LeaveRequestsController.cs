@@ -40,6 +40,159 @@ public class LeaveRequestsController(
     }
 
     [HttpGet]
+    [Authorize(Roles = "Manager")]
+    public async Task<IActionResult> LeaveCalendar(int? year, int? month, int? departmentId)
+    {
+        var today = DateTime.Today;
+        var selectedYear = year is >= 1 and <= 9999 ? year.Value : today.Year;
+        var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
+        var monthStart = new DateOnly(selectedYear, selectedMonth, 1);
+        var monthEnd = selectedYear == 9999 && selectedMonth == 12
+            ? DateOnly.MaxValue
+            : monthStart.AddMonths(1).AddDays(-1);
+
+        var departments = await context.Departments
+            .AsNoTracking()
+            .OrderBy(department => department.Name)
+            .Select(department => new LeaveCalendarDepartmentViewModel
+            {
+                Id = department.Id,
+                Name = department.Name
+            })
+            .ToListAsync();
+
+        var selectedDepartmentId = departmentId.HasValue &&
+            departments.Any(department => department.Id == departmentId.Value)
+                ? departmentId
+                : null;
+        var employeeQuery = context.Employees
+            .AsNoTracking()
+            .AsQueryable();
+        if (selectedDepartmentId.HasValue)
+        {
+            employeeQuery = employeeQuery.Where(
+                employee => employee.DepartmentId == selectedDepartmentId.Value);
+        }
+
+        var employees = await employeeQuery
+            .OrderBy(employee => employee.Department.Name)
+            .ThenBy(employee => employee.LastName)
+            .ThenBy(employee => employee.FirstName)
+            .Select(employee => new
+            {
+                employee.Id,
+                employee.DepartmentId,
+                DepartmentName = employee.Department.Name,
+                employee.FirstName,
+                employee.LastName
+            })
+            .ToListAsync();
+
+        var leaveQuery = context.LeaveRequests
+            .AsNoTracking()
+            .Where(request =>
+                (request.Status == LeaveStatus.Approved ||
+                 request.Status == LeaveStatus.Pending) &&
+                request.StartDate <= monthEnd &&
+                request.EndDate >= monthStart);
+        if (selectedDepartmentId.HasValue)
+        {
+            leaveQuery = leaveQuery.Where(
+                request => request.Employee.DepartmentId == selectedDepartmentId.Value);
+        }
+
+        var leaveRequests = await leaveQuery
+            .Select(request => new LeaveCalendarRequestViewModel
+            {
+                EmployeeId = request.EmployeeId,
+                DepartmentId = request.Employee.DepartmentId,
+                DepartmentName = request.Employee.Department.Name,
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                LeaveTypeName = request.LeaveType.Name,
+                Status = request.Status
+            })
+            .ToListAsync();
+
+        var days = Enumerable.Range(0, DateTime.DaysInMonth(selectedYear, selectedMonth))
+            .Select(offset => monthStart.AddDays(offset))
+            .Select(date => new LeaveCalendarDayViewModel
+            {
+                Date = date,
+                OverlapDepartments = leaveRequests
+                    .Where(request =>
+                        request.StartDate <= date && request.EndDate >= date)
+                    .GroupBy(request => request.DepartmentId)
+                    .Where(group => group.Select(request => request.EmployeeId).Distinct().Count() >= 2)
+                    .Select(group => group.First().DepartmentName)
+                    .OrderBy(name => name)
+                    .ToList()
+            })
+            .ToList();
+
+        foreach (var department in departments)
+        {
+            department.Employees = employees
+                .Where(employee => employee.DepartmentId == department.Id)
+                .Select(employee => new LeaveCalendarEmployeeViewModel
+                {
+                    Id = employee.Id,
+                    Name = $"{employee.FirstName} {employee.LastName}",
+                    CellsByDay = days
+                        .Select(day => new
+                        {
+                            Day = day.Date.Day,
+                            Requests = leaveRequests
+                                .Where(request =>
+                                    request.EmployeeId == employee.Id &&
+                                    request.StartDate <= day.Date &&
+                                    request.EndDate >= day.Date)
+                                .ToList()
+                        })
+                        .Where(day => day.Requests.Count > 0)
+                        .ToDictionary(
+                            day => day.Day,
+                            day => new LeaveCalendarCellViewModel
+                            {
+                                IsApproved = day.Requests.Any(
+                                    request => request.Status == LeaveStatus.Approved),
+                                IsPending = day.Requests.Any(
+                                    request => request.Status == LeaveStatus.Pending),
+                                Tooltip = string.Join(
+                                    ", ",
+                                    day.Requests
+                                        .Select(request => request.LeaveTypeName)
+                                        .Distinct()
+                                        .OrderBy(name => name))
+                            })
+                })
+                .ToList();
+        }
+
+        var monthStartDate = new DateOnly(selectedYear, selectedMonth, 1);
+        var hasPreviousMonth = monthStartDate > DateOnly.MinValue;
+        var hasNextMonth = selectedYear < 9999 || selectedMonth < 12;
+        var previousMonth = hasPreviousMonth ? monthStartDate.AddMonths(-1) : monthStartDate;
+        var nextMonth = hasNextMonth ? monthStartDate.AddMonths(1) : monthStartDate;
+
+        return View("Calendar", new LeaveCalendarViewModel
+        {
+            Year = selectedYear,
+            Month = selectedMonth,
+            MonthLabel = monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy"),
+            DepartmentId = selectedDepartmentId,
+            Departments = departments,
+            Days = days,
+            HasPreviousMonth = hasPreviousMonth,
+            PreviousYear = previousMonth.Year,
+            PreviousMonth = previousMonth.Month,
+            HasNextMonth = hasNextMonth,
+            NextYear = nextMonth.Year,
+            NextMonth = nextMonth.Month
+        });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> Create()
     {
         var user = await userManager.GetUserAsync(User);
