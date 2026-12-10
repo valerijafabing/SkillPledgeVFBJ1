@@ -50,6 +50,7 @@
                             <td>
                                 @if (ViewData["CurrentUserId"] as string == Model.UserId)
                                 {
+                                    <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary btn-sm">Edit</a>
                                     <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-danger btn-sm">Delete</a>
                                 }
                             </td>
