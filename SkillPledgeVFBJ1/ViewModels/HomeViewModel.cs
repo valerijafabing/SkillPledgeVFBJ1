@@ -9,6 +9,16 @@ public class HomeViewModel
     public IReadOnlyList<DepartmentAbsenceGroupViewModel> AbsencesByDepartment { get; init; } = [];
 
     public IReadOnlyList<DepartmentOverviewViewModel> Departments { get; init; } = [];
+
+    public IReadOnlyList<string> DepartmentChartLabels { get; init; } = [];
+
+    public IReadOnlyList<double> RegularHoursByDepartment { get; init; } = [];
+
+    public IReadOnlyList<double> OvertimeHoursByDepartment { get; init; } = [];
+
+    public IReadOnlyList<string> LeaveTypeChartLabels { get; init; } = [];
+
+    public IReadOnlyList<int> LeaveRequestCountsByType { get; init; } = [];
 }
 
 public class PendingLeaveApprovalViewModel
@@ -61,6 +71,8 @@ public class DepartmentOverviewViewModel
     public int EmployeeCount { get; init; }
 
     public bool HasCurrentLeaveOverlap { get; init; }
+
+    public double MonthlyRegularHours { get; init; }
 
     public double MonthlyOvertimeHours { get; init; }
 }

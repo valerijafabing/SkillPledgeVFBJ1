@@ -10,6 +10,10 @@
         <p class="text-muted">@Model.Department.Name</p>
     </div>
     <div class="d-flex align-items-start gap-2">
+        @if (User.IsInRole("Manager"))
+        {
+            <a asp-action="Timesheet" asp-route-id="@Model.Id" class="btn btn-outline-primary">Monthly Timesheet</a>
+        }
         @if (User.Identity?.IsAuthenticated == true)
         {
             <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary">+ Log Working Hours</a>
@@ -88,6 +92,8 @@
     }
     else
     {
+        var reviewerNames = ViewData["ReviewerNames"] as IReadOnlyDictionary<string, string>
+            ?? new Dictionary<string, string>();
         <div class="table-responsive">
             <table class="table table-striped">
                 <thead><tr><th>Leave type</th><th>Dates</th><th>Working days</th><th>Status</th></tr></thead>
@@ -98,7 +104,18 @@
                             <td>@request.LeaveType.Name</td>
                             <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                             <td>@request.WorkingDaysCount</td>
-                            <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>
+                            <td>
+                                <partial name="_LeaveStatusBadge" model="request.Status" />
+                                @if (request.Status is LeaveStatus.Approved or LeaveStatus.Rejected &&
+                                    !string.IsNullOrEmpty(request.ReviewedByUserId))
+                                {
+                                    <small class="text-muted ms-1">
+                                        Reviewed by @(reviewerNames.TryGetValue(request.ReviewedByUserId, out var reviewerName)
+                                            ? reviewerName
+                                            : "Unknown manager")
+                                    </small>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>

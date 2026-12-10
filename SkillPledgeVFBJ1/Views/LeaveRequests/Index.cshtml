@@ -3,6 +3,8 @@
     ViewData["Title"] = "Leave requests";
     var isManager = User.IsInRole("Manager");
     var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var reviewerNames = ViewData["ReviewerNames"] as IReadOnlyDictionary<string, string>
+        ?? new Dictionary<string, string>();
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -53,7 +55,19 @@ else
                         <td>@request.LeaveType.Name</td>
                         <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                         <td>@request.WorkingDaysCount</td>
-                        <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>
+                        <td>
+                            <partial name="_LeaveStatusBadge" model="request.Status" />
+                            @if (request.Status is SkillPledgeVFBJ1.Models.LeaveStatus.Approved or
+                                SkillPledgeVFBJ1.Models.LeaveStatus.Rejected &&
+                                !string.IsNullOrEmpty(request.ReviewedByUserId))
+                            {
+                                <small class="text-muted ms-1">
+                                    Reviewed by @(reviewerNames.TryGetValue(request.ReviewedByUserId, out var reviewerName)
+                                        ? reviewerName
+                                        : "Unknown manager")
+                                </small>
+                            }
+                        </td>
                         <td>@(request.Reason ?? "—")</td>
                         <td class="text-nowrap">
                             @if (isManager && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)

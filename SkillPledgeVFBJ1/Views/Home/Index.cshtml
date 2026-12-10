@@ -127,6 +127,53 @@
     }
 </section>
 
+@if (User.IsInRole("Manager"))
+{
+    <section class="mb-5" aria-labelledby="manager-analytics">
+        <h2 id="manager-analytics" class="h4 mb-3">Manager analytics</h2>
+        <div class="row row-cols-1 row-cols-lg-2 g-4">
+            <div class="col">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h3 class="h5 card-title">Regular vs. Overtime Hours by Department</h3>
+                        @if (Model.DepartmentChartLabels.Count == 0)
+                        {
+                            <p class="text-muted mb-0">No department work-hour data available.</p>
+                        }
+                        else
+                        {
+                            <div class="chart-container">
+                                <canvas id="department-hours-chart"
+                                        role="img"
+                                        aria-label="Regular and overtime hours by department"></canvas>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h3 class="h5 card-title">Leave Requests by Type</h3>
+                        @if (Model.LeaveRequestCountsByType.Sum() == 0)
+                        {
+                            <p class="text-muted mb-0">No leave requests to chart yet.</p>
+                        }
+                        else
+                        {
+                            <div class="chart-container">
+                                <canvas id="leave-type-chart"
+                                        role="img"
+                                        aria-label="Leave request counts by type"></canvas>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+}
+
 <section aria-labelledby="department-overview">
     <h2 id="department-overview" class="h4 mb-3">Department overview</h2>
     <div class="table-responsive">
@@ -171,3 +218,74 @@
         </table>
     </div>
 </section>
+
+@if (User.IsInRole("Manager"))
+{
+    @section Scripts {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+            const departmentLabels = @Json.Serialize(Model.DepartmentChartLabels);
+            const regularHours = @Json.Serialize(Model.RegularHoursByDepartment);
+            const overtimeHours = @Json.Serialize(Model.OvertimeHoursByDepartment);
+            const leaveTypeLabels = @Json.Serialize(Model.LeaveTypeChartLabels);
+            const leaveRequestCounts = @Json.Serialize(Model.LeaveRequestCountsByType);
+
+            const departmentCanvas = document.getElementById("department-hours-chart");
+            if (departmentCanvas) {
+                new Chart(departmentCanvas, {
+                    type: "bar",
+                    data: {
+                        labels: departmentLabels,
+                        datasets: [
+                            {
+                                label: "Regular hours",
+                                data: regularHours,
+                                backgroundColor: "rgba(13, 110, 253, 0.75)"
+                            },
+                            {
+                                label: "Overtime hours",
+                                data: overtimeHours,
+                                backgroundColor: "rgba(255, 159, 64, 0.8)"
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: { display: true, text: "Hours" }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const leaveCanvas = document.getElementById("leave-type-chart");
+            if (leaveCanvas) {
+                new Chart(leaveCanvas, {
+                    type: "doughnut",
+                    data: {
+                        labels: leaveTypeLabels,
+                        datasets: [{
+                            data: leaveRequestCounts,
+                            backgroundColor: [
+                                "#0d6efd",
+                                "#dc3545",
+                                "#198754",
+                                "#6f42c1",
+                                "#fd7e14",
+                                "#20c997"
+                            ]
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false
+                    }
+                });
+            }
+        </script>
+    }
+}

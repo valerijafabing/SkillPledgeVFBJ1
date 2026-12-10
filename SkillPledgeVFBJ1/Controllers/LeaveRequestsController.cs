@@ -34,9 +34,27 @@ public class LeaveRequestsController(
             requests = requests.Where(request => request.Employee.UserId == user.Id);
         }
 
-        return View(await requests
+        var requestList = await requests
             .OrderByDescending(request => request.CreatedAt)
-            .ToListAsync());
+            .ToListAsync();
+        var reviewerIds = requestList
+            .Where(request => !string.IsNullOrEmpty(request.ReviewedByUserId))
+            .Select(request => request.ReviewedByUserId!)
+            .Distinct()
+            .ToList();
+        ViewData["ReviewerNames"] = await userManager.Users
+            .Where(identityUser => reviewerIds.Contains(identityUser.Id))
+            .Select(identityUser => new
+            {
+                identityUser.Id,
+                identityUser.Email,
+                identityUser.UserName
+            })
+            .ToDictionaryAsync(
+                identityUser => identityUser.Id,
+                identityUser => identityUser.Email ?? identityUser.UserName ?? "Unknown manager");
+
+        return View(requestList);
     }
 
     [HttpGet]
