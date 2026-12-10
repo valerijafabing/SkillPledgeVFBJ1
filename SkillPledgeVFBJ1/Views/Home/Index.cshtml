@@ -1,8 +1,124 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@model SkillPledgeVFBJ1.ViewModels.HomeViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "WorkPulse";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<section class="home-hero rounded-4 p-4 p-lg-5 mb-4">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+            <p class="text-uppercase fw-semibold small mb-2">WorkPulse</p>
+            <h1 class="display-5 fw-bold">Track working hours, overtime, and team leave without department conflicts</h1>
+            <p class="lead mb-0">One clear place for employees to record work and request time off, and for managers to keep teams in sync.</p>
+        </div>
+        <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a class="btn btn-primary btn-lg" asp-controller="Dashboard" asp-action="Index">My WorkPulse</a>
+                <a class="btn btn-outline-primary btn-lg" asp-controller="WorkLogs" asp-action="Create">Log Hours</a>
+            }
+            else
+            {
+                <a class="btn btn-primary btn-lg" asp-area="Identity" asp-page="/Account/Login">Log in</a>
+                <a class="btn btn-outline-primary btn-lg" asp-area="Identity" asp-page="/Account/Register">Register</a>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="mb-4" aria-labelledby="how-it-works">
+    <h2 id="how-it-works" class="h3 mb-3">How WorkPulse works</h2>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="home-step h-100 rounded-3 p-3">
+                <span class="badge text-bg-primary mb-2">1</span>
+                <p class="fw-semibold mb-0">Log daily hours</p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="home-step h-100 rounded-3 p-3">
+                <span class="badge text-bg-primary mb-2">2</span>
+                <p class="fw-semibold mb-0">Submit leave requests</p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="home-step h-100 rounded-3 p-3">
+                <span class="badge text-bg-primary mb-2">3</span>
+                <p class="fw-semibold mb-0">Managers approve with automatic balance &amp; overlap checks</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="mb-4" aria-labelledby="workpulse-overview">
+    <h2 id="workpulse-overview" class="h3 mb-3">WorkPulse at a glance</h2>
+    <div class="row g-3">
+        <div class="col-6 col-xl-3">
+            <div class="home-stat h-100 rounded-3 p-3">
+                <p class="text-body-secondary mb-1">Employees</p>
+                <p class="h2 mb-0">@Model.TotalEmployees</p>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="home-stat h-100 rounded-3 p-3">
+                <p class="text-body-secondary mb-1">Logged hours</p>
+                <p class="h2 mb-0">@Model.TotalWorkedHours.ToString("0.##", CultureInfo.CurrentCulture) <span class="fs-6 fw-normal">h</span></p>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="home-stat h-100 rounded-3 p-3">
+                <p class="text-body-secondary mb-1">Overtime hours</p>
+                <p class="h2 mb-0">@Model.TotalOvertimeHours.ToString("0.##", CultureInfo.CurrentCulture) <span class="fs-6 fw-normal">h</span></p>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="home-stat h-100 rounded-3 p-3">
+                <p class="text-body-secondary mb-1">Pending leave requests</p>
+                <p class="h2 mb-0">@Model.PendingLeaveRequests</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section aria-labelledby="department-overview">
+    <h2 id="department-overview" class="h3 mb-3">Department overview</h2>
+    <div class="table-responsive rounded-3 border">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Department</th>
+                    <th scope="col">Employees</th>
+                    <th scope="col">Active/upcoming leave overlap</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Departments.Count == 0)
+                {
+                    <tr>
+                        <td colspan="3" class="text-center text-body-secondary py-4">No departments to display yet.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var department in Model.Departments)
+                    {
+                        <tr>
+                            <th scope="row">@department.Name</th>
+                            <td>@department.EmployeeCount</td>
+                            <td>
+                                @if (department.HasOverlappingLeave)
+                                {
+                                    <span class="badge text-bg-warning">Overlap detected</span>
+                                }
+                                else
+                                {
+                                    <span class="text-body-secondary">None</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
