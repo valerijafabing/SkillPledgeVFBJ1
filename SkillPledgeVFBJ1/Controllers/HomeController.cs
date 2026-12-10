@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.ViewModels;
 using System.Diagnostics;
@@ -10,10 +12,14 @@ namespace SkillPledgeVFBJ1.Controllers
     public class HomeController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly UserManager<IdentityUser> _userManager;
 
-        public HomeController(ApplicationDbContext context)
+        public HomeController(
+            ApplicationDbContext context,
+            UserManager<IdentityUser> userManager)
         {
             _context = context;
+            _userManager = userManager;
         }
 
         public async Task<IActionResult> Index()
@@ -25,6 +31,15 @@ namespace SkillPledgeVFBJ1.Controllers
 
             if (User.IsInRole("Manager"))
             {
+                var manager = await EmployeeAccess.GetCurrentManagerAsync(
+                    _context,
+                    _userManager,
+                    User);
+                if (manager is null)
+                {
+                    return Forbid();
+                }
+
                 var today = DateOnly.FromDateTime(DateTime.Today);
                 var monthStart = new DateOnly(today.Year, today.Month, 1);
                 var nextMonthStart = monthStart.AddMonths(1);
@@ -32,6 +47,7 @@ namespace SkillPledgeVFBJ1.Controllers
 
                 var departments = await _context.Departments
                     .AsNoTracking()
+                    .Where(department => department.Id == manager.DepartmentId)
                     .AsSplitQuery()
                     .Include(department => department.Employees)
                         .ThenInclude(employee => employee.WorkLogs
@@ -131,7 +147,8 @@ namespace SkillPledgeVFBJ1.Controllers
                     .Select(leaveType => new
                     {
                         leaveType.Name,
-                        RequestCount = leaveType.LeaveRequests.Count()
+                        RequestCount = leaveType.LeaveRequests.Count(request =>
+                            request.Employee.DepartmentId == manager.DepartmentId)
                     })
                     .ToListAsync();
 
@@ -160,6 +177,15 @@ namespace SkillPledgeVFBJ1.Controllers
 
             if (User.IsInRole("Employee"))
             {
+                var employee = await EmployeeAccess.GetCurrentProfileAsync(
+                    _context,
+                    _userManager,
+                    User);
+                if (employee is null)
+                {
+                    return NotFound();
+                }
+
                 return RedirectToAction("Index", "Dashboard");
             }
 

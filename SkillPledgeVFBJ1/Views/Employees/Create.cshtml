@@ -1,0 +1,45 @@
+@model SkillPledgeVFBJ1.ViewModels.CreateEmployeeViewModel
+@{
+    ViewData["Title"] = "Create employee account";
+}
+
+<h1>Create employee account</h1>
+<p>New employees receive the Employee role. Their account remains inactive until they use the secure setup link.</p>
+<form asp-action="Create" method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="mb-3">
+        <label asp-for="FirstName" class="form-label"></label>
+        <input asp-for="FirstName" class="form-control" />
+        <span asp-validation-for="FirstName" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="LastName" class="form-label"></label>
+        <input asp-for="LastName" class="form-control" />
+        <span asp-validation-for="LastName" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" class="form-control" autocomplete="email" />
+        <span asp-validation-for="Email" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="OIB" class="form-label"></label>
+        <input asp-for="OIB" class="form-control" inputmode="numeric" />
+        <span asp-validation-for="OIB" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="TotalVacationDays" class="form-label"></label>
+        <input asp-for="TotalVacationDays" class="form-control" type="number" />
+        <span asp-validation-for="TotalVacationDays" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Department</label>
+        <input class="form-control" value="@(ViewData["DepartmentName"])" readonly />
+    </div>
+    <button type="submit" class="btn btn-primary">Create employee and setup link</button>
+    <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

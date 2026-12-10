@@ -1,0 +1,15 @@
+@model SkillPledgeVFBJ1.ViewModels.EmployeeProvisionedViewModel
+@{
+    ViewData["Title"] = "Employee account created";
+}
+
+<h1>Employee account created</h1>
+<p>The account for <strong>@Model.Email</strong> is assigned the Employee role and is awaiting setup.</p>
+<div class="alert alert-warning" role="alert">
+    No email delivery service or public base URL is configured. Combine this path with the application's HTTPS base URL, then share it with the employee through a secure channel.
+</div>
+<div class="mb-3">
+    <label for="setup-link" class="form-label">One-time account setup path</label>
+    <input id="setup-link" class="form-control" value="@Model.SetupUrl" readonly />
+</div>
+<a asp-action="Index" class="btn btn-primary">Back to employees</a>

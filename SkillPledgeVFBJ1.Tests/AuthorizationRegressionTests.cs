@@ -1,0 +1,453 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using SkillPledgeVFBJ1.Controllers;
+using SkillPledgeVFBJ1.Areas.Identity.Pages.Account;
+using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.ViewModels;
+using Xunit;
+
+namespace SkillPledgeVFBJ1.Tests;
+
+public class AuthorizationRegressionTests
+{
+    [Fact]
+    public async Task Employee_cannot_view_another_employees_profile()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(fixture.EmployeeUser);
+
+        var result = await controller.Details(fixture.OtherEmployee.Id);
+
+        Assert.IsType<ForbidResult>(result);
+    }
+
+    [Fact]
+    public async Task Employee_cannot_access_another_employees_work_log()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateWorkLogsController(fixture.EmployeeUser);
+
+        var result = await controller.Delete(fixture.OtherWorkLog.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task Employee_cannot_approve_leave()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateLeaveRequestsController(fixture.EmployeeUser);
+
+        var result = await controller.Approve(fixture.PendingExternalRequest.Id);
+
+        Assert.IsType<ForbidResult>(result);
+    }
+
+    [Fact]
+    public async Task Manager_cannot_view_employee_from_another_department()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
+
+        var result = await controller.Details(fixture.OtherEmployee.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task Manager_cannot_approve_another_departments_request()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateLeaveRequestsController(fixture.ManagerUser);
+
+        var result = await controller.Approve(fixture.PendingExternalRequest.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+        Assert.Equal(LeaveStatus.Pending, fixture.PendingExternalRequest.Status);
+    }
+
+    [Fact]
+    public async Task Manager_cannot_view_or_edit_another_departments_work_log()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateWorkLogsController(fixture.ManagerUser);
+
+        var getResult = await controller.Edit(fixture.OtherWorkLog.Id);
+        var postResult = await controller.Edit(new WorkLogFormViewModel
+        {
+            Id = fixture.OtherWorkLog.Id
+        });
+
+        Assert.IsType<NotFoundResult>(getResult);
+        Assert.IsType<NotFoundResult>(postResult);
+        Assert.Equal(new TimeOnly(8, 0), fixture.OtherWorkLog.StartTime);
+    }
+
+    [Fact]
+    public async Task Manager_cannot_select_another_departments_leave_calendar()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateLeaveRequestsController(fixture.ManagerUser);
+
+        var result = await controller.LeaveCalendar(
+            year: null,
+            month: null,
+            departmentId: fixture.OtherDepartment.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task Manager_payroll_export_excludes_other_departments()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
+
+        var result = Assert.IsType<FileContentResult>(await controller.ExportPayrollCsv());
+        var csv = Encoding.UTF8.GetString(result.FileContents);
+
+        Assert.Contains(fixture.Employee.OIB, csv);
+        Assert.DoesNotContain(fixture.OtherEmployee.OIB, csv);
+    }
+
+    [Fact]
+    public async Task User_without_employee_profile_cannot_open_employee_dashboard()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var unprovisionedUser = await fixture.CreateUserAsync("unprovisioned");
+        var controller = fixture.CreateDashboardController(unprovisionedUser);
+
+        var result = await controller.Index();
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task Manager_provisioning_assigns_only_employee_role_and_uses_manager_department()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
+        var model = new CreateEmployeeViewModel
+        {
+            FirstName = "New",
+            LastName = "Employee",
+            Email = "new.employee@example.test",
+            OIB = CreateValidOib("1234567890"),
+            TotalVacationDays = 24
+        };
+
+        var result = Assert.IsType<ViewResult>(await controller.Create(model));
+        Assert.Equal("Provisioned", result.ViewName);
+        Assert.StartsWith(
+            "/Identity/Account/SetPassword?",
+            Assert.IsType<EmployeeProvisionedViewModel>(result.Model).SetupUrl);
+
+        var provisionedUser = await fixture.UserManager.FindByEmailAsync(model.Email);
+        Assert.NotNull(provisionedUser);
+        Assert.Null(provisionedUser.PasswordHash);
+        Assert.False(provisionedUser.EmailConfirmed);
+        Assert.True(await fixture.UserManager.IsInRoleAsync(provisionedUser, "Employee"));
+        Assert.False(await fixture.UserManager.IsInRoleAsync(provisionedUser, "Manager"));
+        var provisionedEmployee = await fixture.Context.Employees
+            .SingleAsync(employee => employee.UserId == provisionedUser.Id);
+        Assert.Equal(fixture.EngineeringDepartment.Id, provisionedEmployee.DepartmentId);
+        Assert.Equal(model.TotalVacationDays, provisionedEmployee.TotalVacationDays);
+        Assert.DoesNotContain("Manager", fixture.PropertiesOf(model));
+
+        var setupLink = Assert.IsType<EmployeeProvisionedViewModel>(result.Model).SetupUrl;
+        var queryString = QueryHelpers.ParseQuery(setupLink[(setupLink.IndexOf('?') + 1)..]);
+        var setupPage = new SetPasswordModel(fixture.UserManager, fixture.Context)
+        {
+            Input = new SetPasswordModel.InputModel
+            {
+                Email = model.Email,
+                Code = queryString["code"]!,
+                Password = "SecurePass!234",
+                ConfirmPassword = "SecurePass!234"
+            }
+        };
+        var setupResult = await setupPage.OnPostAsync();
+
+        Assert.IsType<RedirectToPageResult>(setupResult);
+        var activatedUser = await fixture.UserManager.FindByIdAsync(provisionedUser.Id);
+        Assert.NotNull(activatedUser);
+        Assert.True(activatedUser.EmailConfirmed);
+        Assert.True(await fixture.UserManager.HasPasswordAsync(activatedUser));
+    }
+
+    [Fact]
+    public async Task Manager_without_a_valid_employee_profile_is_denied_manager_operations()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var unprovisionedManager = await fixture.CreateUserAsync("manager-without-profile");
+        await fixture.UserManager.AddToRoleAsync(unprovisionedManager, "Manager");
+        var controller = fixture.CreateEmployeesController(unprovisionedManager);
+
+        var result = await controller.ExportPayrollCsv();
+
+        Assert.IsType<ForbidResult>(result);
+    }
+
+    private static string CreateValidOib(string firstTenDigits)
+    {
+        var remainder = 10;
+        foreach (var digit in firstTenDigits)
+        {
+            remainder = (remainder + digit - '0') % 10;
+            if (remainder == 0)
+            {
+                remainder = 10;
+            }
+
+            remainder = remainder * 2 % 11;
+        }
+
+        return $"{firstTenDigits}{(11 - remainder) % 10}";
+    }
+
+    private sealed class AuthFixture : IAsyncDisposable
+    {
+        private readonly ServiceProvider _provider;
+        private readonly AsyncServiceScope _scope;
+
+        private AuthFixture(ServiceProvider provider, AsyncServiceScope scope)
+        {
+            _provider = provider;
+            _scope = scope;
+            Context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            UserManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            RoleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        }
+
+        public ApplicationDbContext Context { get; }
+        public UserManager<IdentityUser> UserManager { get; }
+        public RoleManager<IdentityRole> RoleManager { get; }
+        public Department EngineeringDepartment { get; private set; } = null!;
+        public Department OtherDepartment { get; private set; } = null!;
+        public IdentityUser ManagerUser { get; private set; } = null!;
+        public IdentityUser EmployeeUser { get; private set; } = null!;
+        public IdentityUser OtherUser { get; private set; } = null!;
+        public Employee Employee { get; private set; } = null!;
+        public Employee OtherEmployee { get; private set; } = null!;
+        public WorkLog OtherWorkLog { get; private set; } = null!;
+        public LeaveRequest PendingExternalRequest { get; private set; } = null!;
+
+        public static async Task<AuthFixture> CreateAsync()
+        {
+            var services = new ServiceCollection();
+            var databaseName = $"AuthorizationTests_{Guid.NewGuid():N}";
+            services.AddLogging();
+            services.AddDataProtection();
+            services.AddControllersWithViews();
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseInMemoryDatabase(databaseName)
+                    .ConfigureWarnings(warnings =>
+                        warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            services.AddIdentityCore<IdentityUser>()
+                .AddRoles<IdentityRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddDefaultTokenProviders();
+
+            var provider = services.BuildServiceProvider();
+            var scope = provider.CreateAsyncScope();
+            var fixture = new AuthFixture(provider, scope);
+            await fixture.SeedAsync();
+            return fixture;
+        }
+
+        public async Task<IdentityUser> CreateUserAsync(string prefix)
+        {
+            var email = $"{prefix}@example.test";
+            var user = new IdentityUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true
+            };
+            var result = await UserManager.CreateAsync(user);
+            Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(error => error.Description)));
+            return user;
+        }
+
+        public EmployeesController CreateEmployeesController(IdentityUser user)
+        {
+            var controller = new EmployeesController(Context, UserManager, RoleManager);
+            ConfigureController(controller, user, "Employees");
+            return controller;
+        }
+
+        public WorkLogsController CreateWorkLogsController(IdentityUser user)
+        {
+            var controller = new WorkLogsController(Context, UserManager);
+            ConfigureController(controller, user, "WorkLogs");
+            return controller;
+        }
+
+        public LeaveRequestsController CreateLeaveRequestsController(IdentityUser user)
+        {
+            var controller = new LeaveRequestsController(Context, UserManager);
+            ConfigureController(controller, user, "LeaveRequests");
+            controller.TempData = new TempDataDictionary(
+                controller.HttpContext,
+                new TestTempDataProvider());
+            return controller;
+        }
+
+        public DashboardController CreateDashboardController(IdentityUser user)
+        {
+            var controller = new DashboardController(Context, UserManager);
+            ConfigureController(controller, user, "Dashboard");
+            return controller;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _scope.DisposeAsync();
+            await _provider.DisposeAsync();
+        }
+
+        private async Task SeedAsync()
+        {
+            var managerRole = new IdentityRole("Manager");
+            var employeeRole = new IdentityRole("Employee");
+            Assert.True((await RoleManager.CreateAsync(managerRole)).Succeeded);
+            Assert.True((await RoleManager.CreateAsync(employeeRole)).Succeeded);
+
+            ManagerUser = await CreateUserAsync("manager");
+            EmployeeUser = await CreateUserAsync("employee");
+            OtherUser = await CreateUserAsync("external");
+            Assert.True((await UserManager.AddToRoleAsync(ManagerUser, "Manager")).Succeeded);
+            Assert.True((await UserManager.AddToRoleAsync(EmployeeUser, "Employee")).Succeeded);
+            Assert.True((await UserManager.AddToRoleAsync(OtherUser, "Employee")).Succeeded);
+
+            EngineeringDepartment = new Department { Name = "Engineering", Code = "ENG" };
+            OtherDepartment = new Department { Name = "Finance", Code = "FIN" };
+            Context.Departments.AddRange(EngineeringDepartment, OtherDepartment);
+            await Context.SaveChangesAsync();
+
+            var managerEmployee = CreateEmployee(
+                ManagerUser.Id,
+                "Manager",
+                "User",
+                "48392017460",
+                EngineeringDepartment.Id);
+            Employee = CreateEmployee(
+                EmployeeUser.Id,
+                "Sample",
+                "Employee",
+                "72613590826",
+                EngineeringDepartment.Id);
+            OtherEmployee = CreateEmployee(
+                OtherUser.Id,
+                "External",
+                "Employee",
+                "29465018376",
+                OtherDepartment.Id);
+            Context.Employees.AddRange(managerEmployee, Employee, OtherEmployee);
+            await Context.SaveChangesAsync();
+
+            OtherWorkLog = new WorkLog
+            {
+                EmployeeId = OtherEmployee.Id,
+                Date = DateOnly.FromDateTime(DateTime.Today),
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(16, 0)
+            };
+            var leaveType = new LeaveType
+            {
+                Name = "Annual leave",
+                DeductsFromVacation = true
+            };
+            Context.WorkLogs.Add(OtherWorkLog);
+            Context.LeaveTypes.Add(leaveType);
+            await Context.SaveChangesAsync();
+            PendingExternalRequest = new LeaveRequest
+            {
+                EmployeeId = OtherEmployee.Id,
+                LeaveTypeId = leaveType.Id,
+                StartDate = DateOnly.FromDateTime(DateTime.Today).AddDays(20),
+                EndDate = DateOnly.FromDateTime(DateTime.Today).AddDays(22),
+                WorkingDaysCount = 3,
+                Status = LeaveStatus.Pending
+            };
+            Context.LeaveRequests.Add(PendingExternalRequest);
+            await Context.SaveChangesAsync();
+        }
+
+        private void ConfigureController(Controller controller, IdentityUser user, string controllerName)
+        {
+            var claims = new List<Claim>
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id),
+                new Claim(ClaimTypes.Name, user.UserName ?? user.Email ?? user.Id)
+            };
+            if (user.Id == ManagerUser?.Id)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, "Manager"));
+            }
+            else if (user.Id == EmployeeUser?.Id || user.Id == OtherUser?.Id)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, "Employee"));
+            }
+
+            var identity = new ClaimsIdentity(claims, "regression-test");
+            var httpContext = new DefaultHttpContext
+            {
+                RequestServices = _scope.ServiceProvider,
+                User = new ClaimsPrincipal(identity)
+            };
+            var actionContext = new ActionContext(
+                httpContext,
+                new RouteData(),
+                new ControllerActionDescriptor
+                {
+                    ControllerName = controllerName,
+                    ActionName = "Test"
+                });
+            controller.ControllerContext = new ControllerContext(actionContext);
+        }
+
+        private static Employee CreateEmployee(
+            string userId,
+            string firstName,
+            string lastName,
+            string oib,
+            int departmentId)
+        {
+            return new Employee
+            {
+                UserId = userId,
+                FirstName = firstName,
+                LastName = lastName,
+                OIB = oib,
+                DepartmentId = departmentId
+            };
+        }
+
+        public IReadOnlyCollection<string> PropertiesOf(CreateEmployeeViewModel model) =>
+            model.GetType().GetProperties().Select(property => property.Name).ToArray();
+    }
+
+    private sealed class TestTempDataProvider : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) =>
+            new Dictionary<string, object>();
+
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values)
+        {
+        }
+    }
+}
