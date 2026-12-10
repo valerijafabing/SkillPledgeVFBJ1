@@ -39,7 +39,7 @@ else
                                 <span class="badge text-bg-primary">Manager</span>
                             }
                         </div>
-                        <p class="mb-1"><strong>Annual leave:</strong> @(employee.TotalLeaveDays - employee.UsedLeaveDays) of @employee.TotalLeaveDays days remaining</p>
+                        <partial name="_LeaveProgress" model="employee" />
                         <p class="mb-3"><strong>Total logged hours:</strong> @employee.WorkLogs.Sum(log => (log.EndTime - log.StartTime).TotalHours).ToString("0.##")</p>
                         @if (employee.IsManager)
                         {
