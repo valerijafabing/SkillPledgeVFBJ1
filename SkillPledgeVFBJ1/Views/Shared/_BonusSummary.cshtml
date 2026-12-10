@@ -2,9 +2,9 @@
 @using System.Globalization
 @{
     var currentMonth = DateOnly.FromDateTime(DateTime.Today);
-    var overtimeHours = Model.WorkLogs
-        .Where(log => log.Date.Year == currentMonth.Year && log.Date.Month == currentMonth.Month)
-        .Sum(log => log.CalculateOvertimeHours());
+    var monthStart = new DateOnly(currentMonth.Year, currentMonth.Month, 1);
+    var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(currentMonth.Year, currentMonth.Month) - 1);
+    var overtimeHours = Model.CalculateTotalOvertimeHours(monthStart, monthEnd);
 }
 
 <section class="border rounded p-3 mb-3">

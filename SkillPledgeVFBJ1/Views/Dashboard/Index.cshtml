@@ -1,6 +1,7 @@
 @model SkillPledgeVFBJ1.ViewModels.DashboardViewModel
 @{
     ViewData["Title"] = "My WorkPulse";
+    var workLogHourBreakdowns = Model.Employee.CalculateWorkLogHourBreakdowns();
 }
 
 <div class="d-flex justify-content-between align-items-start mb-4">
@@ -32,6 +33,16 @@
         @if (Model.ClockInStartedAt.HasValue)
         {
             <form asp-controller="Dashboard" asp-action="ClockOut" method="post">
+                <div class="mb-2">
+                    <label for="BreakDurationMinutes" class="form-label">Break duration (minutes)</label>
+                    <input id="BreakDurationMinutes"
+                           name="BreakDurationMinutes"
+                           type="number"
+                           min="0"
+                           step="1"
+                           value="0"
+                           class="form-control" />
+                </div>
                 <button type="submit" class="btn btn-danger btn-lg">Clock Out &amp; Save Shift</button>
             </form>
         }
@@ -90,7 +101,9 @@
                         <th>Date</th>
                         <th>Check-in</th>
                         <th>Check-out</th>
-                        <th>Duration</th>
+                        <th>Break (minutes)</th>
+                        <th>Net hours</th>
+                        <th>Regular hours</th>
                         <th>Overtime hours</th>
                         <th>Actions</th>
                     </tr>
@@ -102,8 +115,10 @@
                             <td>@log.Date.ToString("yyyy-MM-dd")</td>
                             <td>@log.StartTime.ToString("HH:mm")</td>
                             <td>@log.EndTime.ToString("HH:mm")</td>
+                            <td>@log.BreakDurationMinutes</td>
                             <td>@log.CalculateDurationHours().ToString("0.##")</td>
-                            <td>@log.CalculateOvertimeHours().ToString("0.##")</td>
+                            <td>@workLogHourBreakdowns[log].RegularHours.ToString("0.##")</td>
+                            <td>@workLogHourBreakdowns[log].OvertimeHours.ToString("0.##")</td>
                             <td class="text-nowrap">
                                 @if (User.IsInRole("Manager"))
                                 {
@@ -153,7 +168,13 @@
                             <td>@request.LeaveType.Name</td>
                             <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                             <td>@request.WorkingDaysCount</td>
-                            <td><partial name="_LeaveStatusBadge" model="request.Status" /></td>
+                            <td>
+                                <partial name="_LeaveStatusBadge" model="request.Status" />
+                                @if (request.RejectionReason is not null)
+                                {
+                                    <div class="small text-danger">@request.RejectionReason</div>
+                                }
+                            </td>
                             <td>
                                 @if (hasOverlap)
                                 {

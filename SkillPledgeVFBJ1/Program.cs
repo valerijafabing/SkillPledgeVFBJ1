@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+WorkPulseRules.ConfigureStandardDailyHours(
+    builder.Configuration.GetValue<double?>("WorkPulse:StandardDailyHours") ?? 8.0);
 
 // Add services to the container.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");

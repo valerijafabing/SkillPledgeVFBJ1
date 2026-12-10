@@ -70,9 +70,15 @@ namespace SkillPledgeVFBJ1.Data
                 .Property(leaveRequest => leaveRequest.Reason)
                 .HasMaxLength(300);
             builder.Entity<LeaveRequest>()
+                .Property(leaveRequest => leaveRequest.RejectionReason)
+                .HasMaxLength(300);
+            builder.Entity<LeaveRequest>()
                 .Property(leaveRequest => leaveRequest.Status)
                 .HasConversion<string>()
                 .HasDefaultValue(LeaveStatus.Pending);
+            builder.Entity<WorkLog>()
+                .Property(workLog => workLog.BreakDurationMinutes)
+                .HasDefaultValue(0);
         }
     }
 }

@@ -1,8 +1,10 @@
 @model Employee
 @{
-    var totalLeaveDays = Model.TotalVacationDays;
-    var remainingLeaveDays = Math.Max(0, Model.CalculateRemainingVacationDays());
-    var remainingPercentage = Model.RemainingVacationPercent();
+    var leaveYear = DateTime.Today.Year;
+    var totalLeaveDays = Model.CalculateAnnualVacationEntitlement(leaveYear);
+    var usedLeaveDays = Model.CalculateUsedVacationDays(leaveYear);
+    var remainingLeaveDays = Math.Max(0, Model.CalculateRemainingVacationDays(leaveYear));
+    var remainingPercentage = Model.RemainingVacationPercent(leaveYear);
     var usedPercentage = totalLeaveDays <= 0
         ? 0
         : Math.Clamp(100 - remainingPercentage, 0, 100);
@@ -13,7 +15,7 @@
 }
 
 <div class="mb-3">
-    <p class="mb-2"><strong>Annual leave:</strong> @remainingLeaveDays of @totalLeaveDays days remaining</p>
+    <p class="mb-2"><strong>Annual leave (@leaveYear):</strong> @usedLeaveDays used, @remainingLeaveDays of @totalLeaveDays days remaining</p>
     <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@formattedPercentage" aria-valuemin="0" aria-valuemax="100">
         <div class="@progressBarClass" style="width: @formattedPercentage%"></div>
     </div>

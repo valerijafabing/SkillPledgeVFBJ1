@@ -88,6 +88,7 @@ public class WorkLogsController(
             Date = log.Date,
             StartTime = log.StartTime,
             EndTime = log.EndTime,
+            BreakDurationMinutes = log.BreakDurationMinutes,
             Note = log.Note
         });
     }
@@ -129,6 +130,7 @@ public class WorkLogsController(
         log.Date = date;
         log.StartTime = startTime;
         log.EndTime = endTime;
+        log.BreakDurationMinutes = model.BreakDurationMinutes;
         log.Note = model.Note;
 
         await context.SaveChangesAsync();
@@ -181,6 +183,7 @@ public class WorkLogsController(
             Date = date,
             StartTime = startTime,
             EndTime = endTime,
+            BreakDurationMinutes = model.BreakDurationMinutes,
             Note = model.Note
         });
 
@@ -198,6 +201,17 @@ public class WorkLogsController(
             ModelState.AddModelError(
                 nameof(model.EndTime),
                 "End time must be strictly after start time");
+        }
+
+        if (model.StartTime.HasValue &&
+            model.EndTime.HasValue &&
+            model.EndTime.Value > model.StartTime.Value &&
+            model.BreakDurationMinutes >
+            (model.EndTime.Value - model.StartTime.Value).TotalMinutes)
+        {
+            ModelState.AddModelError(
+                nameof(model.BreakDurationMinutes),
+                "Break duration cannot exceed the recorded shift duration.");
         }
     }
 

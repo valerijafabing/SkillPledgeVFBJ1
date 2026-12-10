@@ -65,17 +65,38 @@ else
                                     Reviewed by @(reviewerNames.TryGetValue(request.ReviewedByUserId, out var reviewerName)
                                         ? reviewerName
                                         : "Unknown manager")
+                                    @if (request.ReviewedAt.HasValue)
+                                    {
+                                        <span>on @request.ReviewedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                                    }
                                 </small>
                             }
                         </td>
-                        <td>@(request.Reason ?? "—")</td>
+                        <td>
+                            @if (request.RejectionReason is not null)
+                            {
+                                <span><strong>Rejected:</strong> @request.RejectionReason</span>
+                            }
+                            else
+                            {
+                                <span>@(request.Reason ?? "—")</span>
+                            }
+                        </td>
                         <td class="text-nowrap">
                             @if (isManager && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
                             {
                                 <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="d-inline">
                                     <button type="submit" class="btn btn-success btn-sm">Approve</button>
                                 </form>
-                                <form asp-action="Reject" asp-route-id="@request.Id" method="post" class="d-inline">
+                                <form asp-action="Reject" method="post" class="d-inline">
+                                    <input type="hidden" name="Id" value="@request.Id" />
+                                    <input type="text"
+                                           name="RejectionReason"
+                                           maxlength="300"
+                                           required
+                                           aria-label="Rejection reason"
+                                           placeholder="Rejection reason"
+                                           class="form-control form-control-sm mb-1" />
                                     <button type="submit" class="btn btn-danger btn-sm">Reject</button>
                                 </form>
                             }

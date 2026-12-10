@@ -15,6 +15,10 @@ public class WorkLogFormViewModel
     [Required]
     public TimeOnly? EndTime { get; set; }
 
+    [Range(0, int.MaxValue)]
+    [Display(Name = "Break duration (minutes)")]
+    public int BreakDurationMinutes { get; set; }
+
     [StringLength(300)]
     public string? Note { get; set; }
 }
