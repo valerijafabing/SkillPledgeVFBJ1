@@ -43,6 +43,9 @@ public class Employee
     [ValidateNever]
     public List<LeaveRequest> LeaveRequests { get; set; } = [];
 
+    [ValidateNever]
+    public ActiveShift? ActiveShift { get; set; }
+
     public int CalculateAnnualVacationEntitlement(int year)
     {
         ValidateYear(year);

@@ -1,13 +1,12 @@
 @model SkillPledgeVFBJ1.ViewModels.DashboardViewModel
 @{
     ViewData["Title"] = "My WorkPulse";
-    var workLogHourBreakdowns = Model.Employee.CalculateWorkLogHourBreakdowns();
 }
 
 <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
         <h1>My WorkPulse</h1>
-        <p class="text-muted mb-0">@Model.Employee.FirstName @Model.Employee.LastName · @Model.Employee.Department.Name</p>
+        <p class="text-muted mb-0">@Model.Employee.FirstName @Model.Employee.LastName · @Model.Employee.DepartmentName</p>
     </div>
 </div>
 
@@ -61,7 +60,10 @@
             <div class="card-body">
                 <h2 class="h6 text-muted">Remaining Vacation Days</h2>
                 <p class="display-6 mb-3">@Model.RemainingVacationDays</p>
-                <partial name="_LeaveProgress" model="Model.Employee" />
+                <p class="mb-2"><strong>Annual leave (@Model.LeaveBalance.Year):</strong> @Model.LeaveBalance.UsedDays used, @Model.LeaveBalance.RemainingDays of @Model.LeaveBalance.EntitlementDays days remaining</p>
+                <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@Model.LeaveBalance.UsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar @(Model.LeaveBalance.UsedPercentage >= 100 ? "bg-danger" : string.Empty)" style="width: @Model.LeaveBalance.UsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                </div>
             </div>
         </section>
     </div>
@@ -116,9 +118,9 @@
                             <td>@log.StartTime.ToString("HH:mm")</td>
                             <td>@log.EndTime.ToString("HH:mm")</td>
                             <td>@log.BreakDurationMinutes</td>
-                            <td>@log.CalculateDurationHours().ToString("0.##")</td>
-                            <td>@workLogHourBreakdowns[log].RegularHours.ToString("0.##")</td>
-                            <td>@workLogHourBreakdowns[log].OvertimeHours.ToString("0.##")</td>
+                            <td>@log.DurationHours.ToString("0.##")</td>
+                            <td>@log.RegularHours.ToString("0.##")</td>
+                            <td>@log.OvertimeHours.ToString("0.##")</td>
                             <td class="text-nowrap">
                                 @if (User.IsInRole("Manager"))
                                 {
@@ -160,12 +162,8 @@
                 <tbody>
                     @foreach (var request in Model.LeaveRequests)
                     {
-                        var hasOverlap = Model.Employee.Department.HasOverlappingLeave(
-                            request.StartDate,
-                            request.EndDate,
-                            request.Id);
                         <tr>
-                            <td>@request.LeaveType.Name</td>
+                            <td>@request.LeaveTypeName</td>
                             <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                             <td>@request.WorkingDaysCount</td>
                             <td>
@@ -176,7 +174,7 @@
                                 }
                             </td>
                             <td>
-                                @if (hasOverlap)
+                                @if (request.HasDepartmentOverlap)
                                 {
                                     <span class="badge text-bg-warning">Department overlap</span>
                                 }

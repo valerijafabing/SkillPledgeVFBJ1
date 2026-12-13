@@ -47,7 +47,18 @@
                             <td>@approval.StartDate.ToString("yyyy-MM-dd") – @approval.EndDate.ToString("yyyy-MM-dd")</td>
                             <td>@approval.WorkingDaysCount</td>
                             <td><partial name="_LeaveStatusBadge" model="approval.Status" /></td>
-                            <td><partial name="_LeaveProgress" model="approval.Employee" /></td>
+                            <td>
+                                @{
+                                    var balance = approval.Employee.LeaveBalance;
+                                    var usedPercentage = balance.UsedPercentage.ToString(
+                                        "0.##",
+                                        System.Globalization.CultureInfo.InvariantCulture);
+                                }
+                                <p class="mb-2"><strong>Annual leave (@balance.Year):</strong> @balance.UsedDays used, @Math.Max(0, balance.RemainingDays) of @balance.EntitlementDays days remaining</p>
+                                <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@usedPercentage" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar @(balance.UsedPercentage >= 100 ? "bg-danger" : string.Empty)" style="width: @usedPercentage%"></div>
+                                </div>
+                            </td>
                             <td>
                                 @if (approval.HasDepartmentOverlap)
                                 {

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
@@ -12,7 +13,8 @@ namespace SkillPledgeVFBJ1.Controllers;
 [Authorize(Roles = "Manager,Employee")]
 public class WorkLogsController(
     ApplicationDbContext context,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    IWorkLogService workLogService) : Controller
 {
     [Authorize]
     [HttpGet]
@@ -51,22 +53,13 @@ public class WorkLogsController(
             return NotFound();
         }
 
-        var log = await context.WorkLogs
-            .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog =>
-                workLog.Id == id &&
-                workLog.EmployeeId == profile.EmployeeId);
-
-        if (log is null)
+        var result = await workLogService.DeleteLogAsync(id, profile.EmployeeId);
+        if (result.Status == WorkLogOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        var employeeId = log.EmployeeId;
-        context.WorkLogs.Remove(log);
-        await context.SaveChangesAsync();
-
-        return RedirectToAction("Details", "Employees", new { id = employeeId });
+        return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
     [Authorize]
@@ -125,46 +118,22 @@ public class WorkLogsController(
             return Forbid();
         }
 
-        var log = await context.WorkLogs
-            .Include(workLog => workLog.Employee)
-                .ThenInclude(employee => employee.WorkLogs)
-            .SingleOrDefaultAsync(workLog =>
-                workLog.Id == model.Id &&
-                workLog.Employee.DepartmentId == manager.DepartmentId);
-
-        if (log is null)
+        var result = await workLogService.UpdateLogAsync(
+            model.Id,
+            manager.DepartmentId,
+            model);
+        if (result.Status == WorkLogOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        AddTimeRangeValidationError(model);
-
-        if (!ModelState.IsValid)
+        if (result.Status != WorkLogOperationStatus.Succeeded)
         {
+            AddWorkLogOperationError(result.Status);
             return View(model);
         }
 
-        var date = model.Date!.Value;
-        var startTime = model.StartTime!.Value;
-        var endTime = model.EndTime!.Value;
-
-        if (log.Employee.HasShiftOverlap(date, startTime, endTime, model.Id))
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "This shift overlaps with an existing work log on the selected date");
-            return View(model);
-        }
-
-        log.Date = date;
-        log.StartTime = startTime;
-        log.EndTime = endTime;
-        log.BreakDurationMinutes = model.BreakDurationMinutes;
-        log.Note = model.Note;
-
-        await context.SaveChangesAsync();
-
-        return RedirectToAction("Details", "Employees", new { id = log.EmployeeId });
+        return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
     [Authorize]
@@ -179,45 +148,25 @@ public class WorkLogsController(
             return View(model);
         }
 
-        var date = model.Date!.Value;
-        var startTime = model.StartTime!.Value;
-        var endTime = model.EndTime!.Value;
-
         var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
         if (profile is null)
         {
             return NotFound();
         }
 
-        var employee = await context.Employees
-            .Include(item => item.WorkLogs)
-            .SingleOrDefaultAsync(item => item.Id == profile.EmployeeId);
-        if (employee is null)
+        var result = await workLogService.CreateLogAsync(profile.EmployeeId, model);
+        if (result.Status == WorkLogOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        if (employee.HasShiftOverlap(date, startTime, endTime))
+        if (result.Status != WorkLogOperationStatus.Succeeded)
         {
-            ModelState.AddModelError(
-                string.Empty,
-                "This shift overlaps with an existing work log on the selected date");
+            AddWorkLogOperationError(result.Status);
             return View(model);
         }
 
-        context.WorkLogs.Add(new WorkLog
-        {
-            EmployeeId = employee.Id,
-            Date = date,
-            StartTime = startTime,
-            EndTime = endTime,
-            BreakDurationMinutes = model.BreakDurationMinutes,
-            Note = model.Note
-        });
-
-        await context.SaveChangesAsync();
-
-        return RedirectToAction("Details", "Employees", new { id = employee.Id });
+        return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
     private void AddTimeRangeValidationError(WorkLogFormViewModel model)
@@ -243,4 +192,25 @@ public class WorkLogsController(
         }
     }
 
+    private void AddWorkLogOperationError(WorkLogOperationStatus status)
+    {
+        switch (status)
+        {
+            case WorkLogOperationStatus.InvalidTimeRange:
+                ModelState.AddModelError(
+                    nameof(WorkLogFormViewModel.EndTime),
+                    "End time must be strictly after start time.");
+                break;
+            case WorkLogOperationStatus.BreakExceedsDuration:
+                ModelState.AddModelError(
+                    nameof(WorkLogFormViewModel.BreakDurationMinutes),
+                    "Break duration cannot exceed the recorded shift duration.");
+                break;
+            case WorkLogOperationStatus.OverlapsExistingWorkLog:
+                ModelState.AddModelError(
+                    string.Empty,
+                    "This shift overlaps with an existing work log on the selected date.");
+                break;
+        }
+    }
 }

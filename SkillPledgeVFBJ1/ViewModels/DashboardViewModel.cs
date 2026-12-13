@@ -4,13 +4,15 @@ namespace SkillPledgeVFBJ1.ViewModels;
 
 public class DashboardViewModel
 {
-    public Employee Employee { get; init; } = null!;
+    public DashboardEmployeeViewModel Employee { get; init; } = new();
 
-    public IReadOnlyList<WorkLog> WorkLogs { get; init; } = [];
+    public IReadOnlyList<DashboardWorkLogViewModel> WorkLogs { get; init; } = [];
 
-    public IReadOnlyList<LeaveRequest> LeaveRequests { get; init; } = [];
+    public IReadOnlyList<DashboardLeaveRequestViewModel> LeaveRequests { get; init; } = [];
 
-    public int RemainingVacationDays { get; init; }
+    public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
+
+    public int RemainingVacationDays => LeaveBalance.RemainingDays;
 
     public double TotalWorkedHours { get; init; }
 
@@ -20,7 +22,67 @@ public class DashboardViewModel
 
     public long? ClockInStartedAtUnixMilliseconds { get; init; }
 
-    public string? ClockMessage { get; init; }
+    public string? ClockMessage { get; set; }
 
-    public bool ClockMessageIsError { get; init; }
+    public bool ClockMessageIsError { get; set; }
+}
+
+public class DashboardEmployeeViewModel
+{
+    public string FirstName { get; init; } = string.Empty;
+
+    public string LastName { get; init; } = string.Empty;
+
+    public string DepartmentName { get; init; } = string.Empty;
+}
+
+public class DashboardWorkLogViewModel
+{
+    public int Id { get; init; }
+
+    public DateOnly Date { get; init; }
+
+    public TimeOnly StartTime { get; init; }
+
+    public TimeOnly EndTime { get; init; }
+
+    public int BreakDurationMinutes { get; init; }
+
+    public double DurationHours { get; init; }
+
+    public double RegularHours { get; init; }
+
+    public double OvertimeHours { get; init; }
+}
+
+public class DashboardLeaveRequestViewModel
+{
+    public int Id { get; init; }
+
+    public string LeaveTypeName { get; init; } = string.Empty;
+
+    public DateOnly StartDate { get; init; }
+
+    public DateOnly EndDate { get; init; }
+
+    public int WorkingDaysCount { get; init; }
+
+    public LeaveStatus Status { get; init; }
+
+    public string? RejectionReason { get; init; }
+
+    public bool HasDepartmentOverlap { get; init; }
+}
+
+public class DashboardLeaveBalanceViewModel
+{
+    public int Year { get; init; }
+
+    public int EntitlementDays { get; init; }
+
+    public int UsedDays { get; init; }
+
+    public int RemainingDays { get; init; }
+
+    public double UsedPercentage { get; init; }
 }

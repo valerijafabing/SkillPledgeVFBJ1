@@ -1,0 +1,156 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging.Abstractions;
+using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
+using Xunit;
+
+namespace SkillPledgeVFBJ1.Tests;
+
+public class WorkLogServiceTests
+{
+    [Fact]
+    public async Task Clock_in_persists_active_shift_and_prevents_duplicates()
+    {
+        var options = CreateOptions();
+        await SeedEmployeeAsync(options);
+        var startedAt = new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero);
+
+        await using (var context = new ApplicationDbContext(options))
+        {
+            var service = CreateService(context, startedAt);
+
+            Assert.Equal(ClockInResult.Started, await service.ClockInAsync(1));
+            Assert.Equal(ClockInResult.AlreadyActive, await service.ClockInAsync(1));
+        }
+
+        await using var reloadedContext = new ApplicationDbContext(options);
+        var reloadedService = CreateService(reloadedContext, startedAt.AddHours(1));
+        var activeShift = await reloadedService.GetActiveShiftAsync(1);
+
+        Assert.NotNull(activeShift);
+        Assert.Equal(startedAt, activeShift.StartedAtUtc);
+    }
+
+    [Fact]
+    public async Task Repeated_clock_out_creates_only_one_work_log()
+    {
+        var options = CreateOptions();
+        await SeedActiveShiftAsync(
+            options,
+            employeeId: 1,
+            startedAtUtc: new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero));
+
+        await using var context = new ApplicationDbContext(options);
+        var service = CreateService(
+            context,
+            new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(ClockOutResult.Saved, await service.ClockOutAsync(1, 0));
+        Assert.Equal(ClockOutResult.NoActiveShift, await service.ClockOutAsync(1, 0));
+        Assert.Equal(1, await context.WorkLogs.CountAsync());
+        Assert.False(await context.ActiveShifts.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Invalid_clock_out_keeps_the_active_shift()
+    {
+        var options = CreateOptions();
+        await SeedActiveShiftAsync(
+            options,
+            employeeId: 1,
+            startedAtUtc: new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero));
+
+        await using var context = new ApplicationDbContext(options);
+        var service = CreateService(
+            context,
+            new DateTimeOffset(2026, 12, 13, 8, 30, 0, TimeSpan.Zero));
+
+        Assert.Equal(ClockOutResult.BreakExceedsDuration, await service.ClockOutAsync(1, 31));
+        Assert.True(await context.ActiveShifts.AnyAsync());
+        Assert.Empty(await context.WorkLogs.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Clock_out_rejects_overnight_shifts_without_clearing_active_state()
+    {
+        var options = CreateOptions();
+        var localStart = new DateTime(2026, 12, 13, 23, 30, 0, DateTimeKind.Unspecified);
+        var localEnd = localStart.AddHours(1);
+        await SeedActiveShiftAsync(
+            options,
+            employeeId: 1,
+            startedAtUtc: ToUtc(localStart));
+
+        await using var context = new ApplicationDbContext(options);
+        var service = CreateService(context, ToUtc(localEnd));
+
+        Assert.Equal(ClockOutResult.DifferentLocalDay, await service.ClockOutAsync(1, 0));
+        Assert.True(await context.ActiveShifts.AnyAsync());
+        Assert.Empty(await context.WorkLogs.ToListAsync());
+    }
+
+    private static DbContextOptions<ApplicationDbContext> CreateOptions() =>
+        new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"WorkLogServiceTests_{Guid.NewGuid():N}")
+            .Options;
+
+    private static async Task SeedEmployeeAsync(
+        DbContextOptions<ApplicationDbContext> options)
+    {
+        await using var context = new ApplicationDbContext(options);
+        context.Departments.Add(new Department
+        {
+            Id = 1,
+            Name = "Test",
+            Code = "TST"
+        });
+        context.Users.Add(new IdentityUser
+        {
+            Id = "test-user",
+            UserName = "test-user",
+            NormalizedUserName = "TEST-USER"
+        });
+        context.Employees.Add(new Employee
+        {
+            Id = 1,
+            UserId = "test-user",
+            FirstName = "Test",
+            LastName = "Employee",
+            OIB = "12345678901",
+            DepartmentId = 1
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task SeedActiveShiftAsync(
+        DbContextOptions<ApplicationDbContext> options,
+        int employeeId,
+        DateTimeOffset startedAtUtc)
+    {
+        await using var context = new ApplicationDbContext(options);
+        await SeedEmployeeAsync(options);
+        context.ActiveShifts.Add(new ActiveShift
+        {
+            EmployeeId = employeeId,
+            StartedAtUtc = startedAtUtc
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private static WorkLogService CreateService(
+        ApplicationDbContext context,
+        DateTimeOffset utcNow) =>
+        new(context, new FixedTimeProvider(utcNow), NullLogger<WorkLogService>.Instance);
+
+    private static DateTimeOffset ToUtc(DateTime localDateTime) =>
+        new DateTimeOffset(
+            localDateTime,
+            TimeZoneInfo.Local.GetUtcOffset(localDateTime)).ToUniversalTime();
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+}
