@@ -5,7 +5,7 @@
 
 <h1>Edit work log</h1>
 
-<form asp-action="Edit" method="post">
+<form asp-action="Edit" method="post" class="wp-form-panel">
     <input type="hidden" asp-for="Id" />
     <div asp-validation-summary="All" class="text-danger"></div>
     <partial name="_WorkLogForm" model="Model" />

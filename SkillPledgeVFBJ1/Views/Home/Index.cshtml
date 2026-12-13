@@ -3,22 +3,22 @@
     ViewData["Title"] = "Operations Command Center";
 }
 
-<div class="d-flex justify-content-between align-items-start mb-4">
+<div class="wp-page-header d-flex justify-content-between align-items-start mb-4">
     <div>
         <h1>Operations Command Center</h1>
         <p class="text-muted mb-0">Pending approvals, upcoming absences, and department capacity.</p>
     </div>
     @if (User.IsInRole("Manager"))
     {
-        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-outline-success">Export Payroll CSV</a>
+        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-accent">Export Payroll CSV</a>
     }
 </div>
 
-<section class="mb-5" aria-labelledby="pending-approvals">
+<section class="wp-panel mb-5" aria-labelledby="pending-approvals">
     <h2 id="pending-approvals" class="h4 mb-3">Pending leave approvals</h2>
     @if (Model.PendingLeaveApprovals.Count == 0)
     {
-        <p class="text-muted">No pending leave approvals.</p>
+        <div class="wp-empty-state"><p class="text-muted mb-0">No pending leave approvals.</p></div>
     }
     else
     {
@@ -77,7 +77,7 @@
                                           asp-route-id="@approval.Id"
                                           method="post"
                                           class="d-inline">
-                                        <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                                        <button type="submit" class="btn btn-accent btn-sm">Approve</button>
                                     </form>
                                     <form asp-controller="LeaveRequests"
                                           asp-action="Reject"
@@ -103,11 +103,11 @@
     }
 </section>
 
-<section class="mb-5" aria-labelledby="upcoming-absences">
+<section class="wp-panel mb-5" aria-labelledby="upcoming-absences">
     <h2 id="upcoming-absences" class="h4 mb-3">Active and upcoming approved absences</h2>
     @if (Model.AbsencesByDepartment.Count == 0)
     {
-        <p class="text-muted">No active or upcoming approved absences within the next 14 days.</p>
+        <div class="wp-empty-state"><p class="text-muted mb-0">No active or upcoming approved absences within the next 14 days.</p></div>
     }
     else
     {
@@ -147,7 +147,7 @@
 
 @if (User.IsInRole("Manager"))
 {
-    <section class="mb-5" aria-labelledby="manager-analytics">
+    <section class="wp-panel mb-5" aria-labelledby="manager-analytics">
         <h2 id="manager-analytics" class="h4 mb-3">Manager analytics</h2>
         <div class="row row-cols-1 row-cols-lg-2 g-4">
             <div class="col">
@@ -192,7 +192,7 @@
     </section>
 }
 
-<section aria-labelledby="department-overview">
+<section class="wp-panel" aria-labelledby="department-overview">
     <h2 id="department-overview" class="h4 mb-3">Department overview</h2>
     <div class="table-responsive">
         <table class="table table-striped align-middle">
@@ -258,12 +258,12 @@
                             {
                                 label: "Regular hours",
                                 data: regularHours,
-                                backgroundColor: "rgba(13, 110, 253, 0.75)"
+                                backgroundColor: "#2C3B4D"
                             },
                             {
                                 label: "Overtime hours",
                                 data: overtimeHours,
-                                backgroundColor: "rgba(255, 159, 64, 0.8)"
+                                backgroundColor: "#FFB162"
                             }
                         ]
                     },
@@ -289,12 +289,12 @@
                         datasets: [{
                             data: leaveRequestCounts,
                             backgroundColor: [
-                                "#0d6efd",
-                                "#dc3545",
-                                "#198754",
-                                "#6f42c1",
-                                "#fd7e14",
-                                "#20c997"
+                                "#2C3B4D",
+                                "#FFB162",
+                                "#69809B",
+                                "#D7C9B4",
+                                "#9D754E",
+                                "#48614F"
                             ]
                         }]
                     },

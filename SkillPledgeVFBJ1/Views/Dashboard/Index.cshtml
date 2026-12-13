@@ -10,7 +10,7 @@
     </div>
 </div>
 
-<section class="card border-@(Model.ClockInStartedAt.HasValue ? "danger" : "success") border-2 mb-4" aria-labelledby="shift-clock-heading">
+<section class="card wp-shift-card @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4" aria-labelledby="shift-clock-heading">
     <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
             <h2 class="h5 mb-2" id="shift-clock-heading">Shift clock</h2>
@@ -42,13 +42,13 @@
                            value="0"
                            class="form-control" />
                 </div>
-                <button type="submit" class="btn btn-danger btn-lg">Clock Out &amp; Save Shift</button>
+                <button type="submit" class="btn btn-accent btn-lg">Clock Out &amp; Save Shift</button>
             </form>
         }
         else
         {
             <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
-                <button type="submit" class="btn btn-success btn-lg">Clock In Now</button>
+                <button type="submit" class="btn btn-primary btn-lg">Clock In Now</button>
             </form>
         }
     </div>
@@ -56,7 +56,7 @@
 
 <div class="row g-3 mb-4">
     <div class="col-md-4">
-        <section class="card h-100">
+        <section class="card wp-metric-card h-100">
             <div class="card-body">
                 <h2 class="h6 text-muted">Remaining Vacation Days</h2>
                 <p class="display-6 mb-3">@Model.RemainingVacationDays</p>
@@ -68,7 +68,7 @@
         </section>
     </div>
     <div class="col-md-4">
-        <section class="card h-100">
+        <section class="card wp-metric-card h-100">
             <div class="card-body">
                 <h2 class="h6 text-muted">Total Worked Hours</h2>
                 <p class="display-6 mb-0">@Model.TotalWorkedHours.ToString("0.##")</p>
@@ -76,7 +76,7 @@
         </section>
     </div>
     <div class="col-md-4">
-        <section class="card h-100">
+        <section class="card wp-metric-card h-100">
             <div class="card-body">
                 <h2 class="h6 text-muted">Total Overtime Hours</h2>
                 <p class="display-6 mb-0">@Model.TotalOvertimeHours.ToString("0.##")</p>
@@ -85,14 +85,17 @@
     </div>
 </div>
 
-<section class="mb-5">
+<section class="wp-panel mb-5">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h4 mb-0">My Work Logs</h2>
-        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log working hours</a>
+        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-accent btn-sm">Log working hours</a>
     </div>
     @if (Model.WorkLogs.Count == 0)
     {
-        <p class="text-muted">No work logs yet. <a asp-controller="WorkLogs" asp-action="Create">Log your first shift</a>.</p>
+        <div class="wp-empty-state">
+            <p class="text-muted mb-2">No work logs yet.</p>
+            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log your first shift</a>
+        </div>
     }
     else
     {
@@ -136,14 +139,17 @@
     }
 </section>
 
-<section>
+<section class="wp-panel">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h4 mb-0">My Leave Requests</h2>
-        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request leave</a>
+        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-accent btn-sm">Request leave</a>
     </div>
     @if (Model.LeaveRequests.Count == 0)
     {
-        <p class="text-muted">No leave requests yet. <a asp-controller="LeaveRequests" asp-action="Create">Request annual leave</a>.</p>
+        <div class="wp-empty-state">
+            <p class="text-muted mb-2">No leave requests yet.</p>
+            <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request annual leave</a>
+        </div>
     }
     else
     {
