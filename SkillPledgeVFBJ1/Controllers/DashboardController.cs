@@ -1,97 +1,59 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
-using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Helpers;
+using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
-[Authorize]
+[Authorize(Roles = "Manager,Employee")]
 public class DashboardController(
     ApplicationDbContext context,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    IWorkLogService workLogService,
+    IDashboardQueryService dashboardQueryService) : Controller
 {
-    private const string ClockInSessionKeyPrefix = "WorkPulse.ClockIn.";
     private const string ClockMessageKey = "ClockMessage";
     private const string ClockMessageIsErrorKey = "ClockMessageIsError";
 
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
-        {
-            return Challenge();
-        }
-
-        var employee = await context.Employees
-            .AsNoTracking()
-            .AsSplitQuery()
-            .Include(item => item.Department)
-                .ThenInclude(department => department.Employees)
-                    .ThenInclude(departmentEmployee => departmentEmployee.LeaveRequests)
-            .Include(item => item.WorkLogs)
-            .Include(item => item.LeaveRequests)
-                .ThenInclude(request => request.LeaveType)
-            .SingleOrDefaultAsync(item => item.UserId == user.Id);
-        if (employee is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        var clockInStartedAt = ReadClockInStartedAt(user.Id);
-        return View(new DashboardViewModel
+        var model = await dashboardQueryService.GetEmployeeDashboardAsync(profile.EmployeeId);
+        if (model is null)
         {
-            Employee = employee,
-            WorkLogs = employee.WorkLogs
-                .OrderByDescending(workLog => workLog.Date)
-                .ThenByDescending(workLog => workLog.StartTime)
-                .ToList(),
-            LeaveRequests = employee.LeaveRequests
-                .OrderByDescending(request => request.StartDate)
-                .ToList(),
-            RemainingVacationDays = employee.CalculateRemainingVacationDays(DateTime.Today.Year),
-            TotalWorkedHours = employee.CalculateTotalWorkedHours(),
-            TotalOvertimeHours = employee.CalculateTotalOvertimeHours(),
-            ClockInStartedAt = clockInStartedAt,
-            ClockInStartedAtUnixMilliseconds = clockInStartedAt.HasValue
-                ? new DateTimeOffset(clockInStartedAt.Value).ToUnixTimeMilliseconds()
-                : null,
-            ClockMessage = TempData[ClockMessageKey] as string,
-            ClockMessageIsError = TempData[ClockMessageIsErrorKey] as bool? ?? false
-        });
+            return NotFound();
+        }
+
+        model.ClockMessage = TempData[ClockMessageKey] as string;
+        model.ClockMessageIsError = TempData[ClockMessageIsErrorKey] as bool? ?? false;
+        return View(model);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ClockIn()
     {
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
-        {
-            return Challenge();
-        }
-
-        var employeeExists = await context.Employees
-            .AnyAsync(item => item.UserId == user.Id);
-        if (!employeeExists)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        if (ReadClockInStartedAt(user.Id).HasValue)
-        {
-            SetClockMessage("You are already clocked in.", isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        HttpContext.Session.SetString(
-            GetClockInSessionKey(user.Id),
-            DateTime.Now.ToString("O", CultureInfo.InvariantCulture));
-        SetClockMessage("Your shift has started.", isError: false);
+        var result = await workLogService.ClockInAsync(profile.EmployeeId);
+        SetClockMessage(
+            result == ClockInResult.Started
+                ? "Your shift has started."
+                : "You are already clocked in.",
+            isError: result != ClockInResult.Started);
         return RedirectToAction(nameof(Index));
     }
 
@@ -99,21 +61,10 @@ public class DashboardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ClockOut(DashboardClockOutViewModel model)
     {
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
-            return Challenge();
-        }
-
-        var startedAt = ReadClockInStartedAt(user.Id);
-        if (!startedAt.HasValue)
-        {
-            if (TempData[ClockMessageKey] is null)
-            {
-                SetClockMessage("There is no active shift to clock out.", isError: true);
-            }
-
-            return RedirectToAction(nameof(Index));
+            return NotFound();
         }
 
         if (!ModelState.IsValid)
@@ -129,126 +80,30 @@ public class DashboardController(
             return RedirectToAction(nameof(Index));
         }
 
-        var now = DateTime.Now;
-        var today = DateOnly.FromDateTime(now);
-        var startedDate = DateOnly.FromDateTime(startedAt.Value);
-        if (startedDate != today)
+        var result = await workLogService.ClockOutAsync(
+            profile.EmployeeId,
+            model.BreakDurationMinutes);
+        var message = result switch
         {
-            SetClockMessage(
+            ClockOutResult.Saved => "Your shift was saved to your work logs.",
+            ClockOutResult.NoActiveShift => "There is no active shift to clock out.",
+            ClockOutResult.DifferentLocalDay =>
                 "This shift started on a different day. Overnight shifts cannot be saved; the active clock-in has been kept.",
-                isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        var startTime = TimeOnly.FromDateTime(startedAt.Value);
-        var endTime = new TimeOnly(now.Hour, now.Minute);
-        if (endTime.ToTimeSpan() - startTime.ToTimeSpan() < TimeSpan.FromMinutes(1))
-        {
-            SetClockMessage(
+            ClockOutResult.TooShort =>
                 "A shift must be at least one minute long. Your active clock-in has been kept.",
-                isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (model.BreakDurationMinutes >
-            (endTime.ToTimeSpan() - startTime.ToTimeSpan()).TotalMinutes)
-        {
-            SetClockMessage(
+            ClockOutResult.BreakExceedsDuration =>
                 "Break duration cannot exceed the recorded shift duration. Your active clock-in has been kept.",
-                isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        var employee = await context.Employees
-            .Include(item => item.WorkLogs)
-            .SingleOrDefaultAsync(item => item.UserId == user.Id);
-        if (employee is null)
-        {
-            return NotFound();
-        }
-
-        if (employee.HasShiftOverlap(today, startTime, endTime))
-        {
-            SetClockMessage(
+            ClockOutResult.OverlapsExistingWorkLog =>
                 "This shift overlaps with an existing work log. Your active clock-in has been kept.",
-                isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        var workLog = new WorkLog
-        {
-            EmployeeId = employee.Id,
-            Employee = employee,
-            Date = today,
-            StartTime = startTime,
-            EndTime = endTime,
-            BreakDurationMinutes = model.BreakDurationMinutes
+            _ => "The shift could not be saved. Please try again; your active clock-in has been kept."
         };
-        if (!TryValidateModel(workLog))
-        {
-            var validationMessage = string.Join(
-                " ",
-                ModelState.Values
-                    .SelectMany(value => value.Errors)
-                    .Select(error => error.ErrorMessage)
-                    .Where(message => !string.IsNullOrWhiteSpace(message)));
-            SetClockMessage(
-                string.IsNullOrWhiteSpace(validationMessage)
-                    ? "The shift could not be saved because its data is invalid. Your active clock-in has been kept."
-                    : $"{validationMessage} Your active clock-in has been kept.",
-                isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        context.WorkLogs.Add(workLog);
-        try
-        {
-            await context.SaveChangesAsync();
-        }
-        catch (DbUpdateException)
-        {
-            SetClockMessage(
-                "The shift could not be saved. Please try again; your active clock-in has been kept.",
-                isError: true);
-            return RedirectToAction(nameof(Index));
-        }
-
-        HttpContext.Session.Remove(GetClockInSessionKey(user.Id));
-        SetClockMessage("Your shift was saved to your work logs.", isError: false);
+        SetClockMessage(message, isError: result != ClockOutResult.Saved);
         return RedirectToAction(nameof(Index));
-    }
-
-    private DateTime? ReadClockInStartedAt(string userId)
-    {
-        var key = GetClockInSessionKey(userId);
-        var value = HttpContext.Session.GetString(key);
-        if (value is null)
-        {
-            return null;
-        }
-
-        if (DateTime.TryParse(
-                value,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind,
-                out var startedAt))
-        {
-            return startedAt;
-        }
-
-        HttpContext.Session.Remove(key);
-        SetClockMessage("The saved clock-in state was invalid and has been cleared. Please clock in again.", isError: true);
-        return null;
     }
 
     private void SetClockMessage(string message, bool isError)
     {
         TempData[ClockMessageKey] = message;
         TempData[ClockMessageIsErrorKey] = isError;
-    }
-
-    private static string GetClockInSessionKey(string userId)
-    {
-        return $"{ClockInSessionKeyPrefix}{userId}";
     }
 }

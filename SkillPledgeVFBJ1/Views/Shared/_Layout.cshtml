@@ -1,77 +1,230 @@
-﻿<!DOCTYPE html>
+@{
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var isManager = User.IsInRole("Manager");
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    var currentArea = ViewContext.RouteData.Values["area"]?.ToString();
+    var pageTitle = ViewData["Title"]?.ToString() ?? "Workspace";
+    var workspaceLabel = isManager ? "Manager workspace" : "Employee workspace";
+    string NavClass(string controller, params string[] actions)
+    {
+        return currentController == controller &&
+               (actions.Length == 0 || actions.Contains(currentAction, StringComparer.OrdinalIgnoreCase))
+            ? "is-active"
+            : string.Empty;
+    }
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - WorkPulse</title>
+    <title>@pageTitle - WorkPulse</title>
     <script type="importmap"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/SkillPledgeVFBJ1.styles.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">WorkPulse</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Dashboard" asp-action="Index">My WorkPulse</a>
-                            </li>
-                            @if (User.IsInRole("Manager"))
-                            {
-                                <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-area="" asp-controller="LeaveRequests" asp-action="LeaveCalendar">Team Calendar</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-area="" asp-controller="Employees" asp-action="Index">Employees</a>
-                                </li>
-                            }
-                        }
-                    </ul>
+    <a class="wp-skip-link" href="#main-content">Skip to main content</a>
+    <svg class="wp-icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="wp-icon-grid" viewBox="0 0 24 24">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+        </symbol>
+        <symbol id="wp-icon-clock" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M12 7v5l3.5 2" />
+        </symbol>
+        <symbol id="wp-icon-people" viewBox="0 0 24 24">
+            <path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20" />
+            <circle cx="10" cy="8" r="3.5" />
+            <path d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 15h.5a3.5 3.5 0 0 1 3.5 3.5V20" />
+        </symbol>
+        <symbol id="wp-icon-calendar" viewBox="0 0 24 24">
+            <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+            <path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01" />
+        </symbol>
+        <symbol id="wp-icon-file" viewBox="0 0 24 24">
+            <path d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
+            <path d="M14 3.5v5h5M8 13h8M8 16.5h8" />
+        </symbol>
+        <symbol id="wp-icon-building" viewBox="0 0 24 24">
+            <path d="M4 20.5h16M6 20.5V5l6-2 6 2v15.5M9 8h.01M15 8h.01M9 11.5h.01M15 11.5h.01M9 15h.01M15 15h.01M10 20.5v-3h4v3" />
+        </symbol>
+        <symbol id="wp-icon-chart" viewBox="0 0 24 24">
+            <path d="M4 20.5h16M6.5 17V11M12 17V5M17.5 17v-8" />
+        </symbol>
+        <symbol id="wp-icon-settings" viewBox="0 0 24 24">
+            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+            <path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3.1 1.3v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3.1-1.3l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-1.3-3.1h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 1.3-3.1l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3.1-1.3v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3.1 1.3l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 1.3 3.1h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-1.3 3.1Z" />
+        </symbol>
+        <symbol id="wp-icon-menu" viewBox="0 0 24 24">
+            <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+        </symbol>
+        <symbol id="wp-icon-close" viewBox="0 0 24 24">
+            <path d="m6 6 12 12M18 6 6 18" />
+        </symbol>
+        <symbol id="wp-icon-logout" viewBox="0 0 24 24">
+            <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M14 8l4 4-4 4M18 12H9" />
+        </symbol>
+    </svg>
+
+    <div class="wp-shell @(isAuthenticated ? "wp-shell-authenticated" : "wp-shell-public") @(currentArea == "Identity" ? "wp-identity-shell" : string.Empty)">
+        <aside class="wp-sidebar" id="wp-sidebar" aria-label="WorkPulse navigation">
+            <a class="wp-brand" asp-area="" asp-controller="Home" asp-action="Index">
+                <span class="wp-brand-mark" aria-hidden="true">W</span>
+                <span class="wp-brand-copy">
+                    <strong>WorkPulse</strong>
+                    <span>People &amp; operations</span>
+                </span>
+            </a>
+
+            @if (isAuthenticated)
+            {
+                <div class="wp-workspace-label">@workspaceLabel</div>
+                <nav class="wp-primary-nav" aria-label="Primary navigation">
+                    @if (isManager)
+                    {
+                        <a class="wp-nav-link @NavClass("Dashboard", "Index")" asp-controller="Dashboard" asp-action="Index">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-grid"></use></svg>
+                            <span>Dashboard</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("Employees", "Index", "Details", "Create", "Timesheet", "Provisioned")" asp-controller="Employees" asp-action="Index">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-people"></use></svg>
+                            <span>Employees</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="WorkLogs" asp-action="Create">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-clock"></use></svg>
+                            <span>Working Hours</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("LeaveRequests", "Index", "Create", "Approve", "Reject", "Withdraw")" asp-controller="LeaveRequests" asp-action="Index">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-calendar"></use></svg>
+                            <span>Leave Requests</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("LeaveRequests", "LeaveCalendar")" asp-controller="LeaveRequests" asp-action="LeaveCalendar">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-calendar"></use></svg>
+                            <span>Team Calendar</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("Home", "Index")" asp-controller="Home" asp-action="Index">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-building"></use></svg>
+                            <span>Department Overview</span>
+                        </a>
+                        <a class="wp-nav-link" asp-controller="Employees" asp-action="ExportPayrollCsv">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-file"></use></svg>
+                            <span>Payroll Export</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <a class="wp-nav-link @NavClass("Dashboard", "Index")" asp-controller="Dashboard" asp-action="Index">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-grid"></use></svg>
+                            <span>Dashboard</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="WorkLogs" asp-action="Create">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-clock"></use></svg>
+                            <span>My Working Hours</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("LeaveRequests", "Index")" asp-controller="LeaveRequests" asp-action="Index">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-calendar"></use></svg>
+                            <span>Leave Requests</span>
+                        </a>
+                        <a class="wp-nav-link @NavClass("LeaveRequests", "Create")" asp-controller="LeaveRequests" asp-action="Create">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-file"></use></svg>
+                            <span>Request Leave</span>
+                            <span class="wp-nav-accent" aria-hidden="true"></span>
+                        </a>
+                    }
+                    <div class="wp-nav-divider" role="separator"></div>
+                    <a class="wp-nav-link @((currentArea == "Identity" ? "is-active" : string.Empty))"
+                       asp-area="Identity"
+                       asp-page="/Account/Manage/Index">
+                        <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-settings"></use></svg>
+                        <span>Account Settings</span>
+                    </a>
+                </nav>
+
+                <div class="wp-sidebar-footer">
+                    <span class="wp-sidebar-status" aria-hidden="true"></span>
+                    <span>Workspace active</span>
+                </div>
+            }
+            else
+            {
+                <div class="wp-sidebar-public-copy">
+                    <p class="wp-eyebrow">People &amp; operations</p>
+                    <p>One calm place to manage work, time, and leave.</p>
+                </div>
+                <a class="wp-nav-link" asp-controller="Home" asp-action="Privacy">
+                    <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-file"></use></svg>
+                    <span>Privacy</span>
+                </a>
+            }
+        </aside>
+
+        <button class="wp-sidebar-backdrop" id="wp-sidebar-backdrop" type="button" aria-label="Close navigation" tabindex="-1"></button>
+
+        <div class="wp-main">
+            <header class="wp-topbar">
+                <div class="wp-topbar-leading">
+                    @if (isAuthenticated)
+                    {
+                        <button class="wp-menu-toggle" id="wp-menu-toggle" type="button" aria-controls="wp-sidebar" aria-expanded="false" aria-label="Open navigation">
+                            <svg aria-hidden="true"><use href="#wp-icon-menu"></use></svg>
+                        </button>
+                    }
+                    <div>
+                        <p class="wp-topbar-kicker">@(isAuthenticated ? "WORKSPACE" : "WELCOME TO WORKPULSE")</p>
+                        <p class="wp-topbar-context">
+                            @(isAuthenticated ? workspaceLabel : "People & operations")
+                            <span aria-hidden="true"> · </span>
+                            @DateTime.Today.ToString("ddd, MMM d", System.Globalization.CultureInfo.GetCultureInfo("en-US"))
+                        </p>
+                    </div>
+                </div>
+                <div class="wp-topbar-actions">
+                    @if (isAuthenticated && isManager)
+                    {
+                        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-accent wp-topbar-cta">Export payroll</a>
+                    }
+                    else if (isAuthenticated)
+                    {
+                        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-accent wp-topbar-cta">Request leave</a>
+                    }
                     <partial name="_LoginPartial" />
                 </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @if (TempData["Message"] is string message)
-            {
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    @message
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            }
-            @if (TempData["Error"] is string error)
-            {
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    @error
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            }
-            @RenderBody()
-        </main>
+            </header>
+
+            <main class="wp-content" id="main-content" role="main">
+                @if (TempData["Message"] is string message)
+                {
+                    <div class="alert alert-success alert-dismissible fade show" role="status">
+                        @message
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+                @if (TempData["Error"] is string error)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        @error
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+                @RenderBody()
+            </main>
+
+            <footer class="wp-footer">
+                <span>&copy; @DateTime.Today.Year WorkPulse</span>
+                <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            </footer>
+        </div>
     </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - WorkPulse - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>

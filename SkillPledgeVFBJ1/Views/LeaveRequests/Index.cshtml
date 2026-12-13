@@ -1,4 +1,4 @@
-@model IReadOnlyList<SkillPledgeVFBJ1.Models.LeaveRequest>
+@model SkillPledgeVFBJ1.ViewModels.LeaveRequestListViewModel
 @{
     ViewData["Title"] = "Leave requests";
     var isManager = User.IsInRole("Manager");
@@ -7,9 +7,9 @@
         ?? new Dictionary<string, string>();
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="wp-page-header d-flex justify-content-between align-items-center mb-3">
     <h1>Leave requests</h1>
-    <a asp-action="Create" class="btn btn-primary">Request leave</a>
+    <a asp-action="Create" class="btn btn-accent">Request leave</a>
 </div>
 
 @if (TempData["ErrorMessage"] is string errorMessage)
@@ -21,13 +21,17 @@
     <div class="alert alert-success" role="status">@statusMessage</div>
 }
 
-@if (Model.Count == 0)
+@if (Model.Requests.Count == 0)
 {
-    <p class="text-muted">No leave requests yet.</p>
+    <div class="wp-empty-state">
+        <h2 class="h5">No leave requests yet</h2>
+        <p class="text-muted mb-3">Your submitted requests will appear here.</p>
+        <a asp-action="Create" class="btn btn-accent">Request leave</a>
+    </div>
 }
 else
 {
-    <div class="table-responsive">
+    <div class="table-responsive wp-table-panel">
         <table class="table table-striped">
             <thead>
                 <tr>
@@ -44,15 +48,15 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var request in Model)
+                @foreach (var request in Model.Requests)
                 {
-                    var isOwner = request.Employee.UserId == currentUserId;
+                    var isOwner = request.EmployeeUserId == currentUserId;
                     <tr>
                         @if (isManager)
                         {
-                            <td>@request.Employee.FirstName @request.Employee.LastName</td>
+                            <td>@request.EmployeeName</td>
                         }
-                        <td>@request.LeaveType.Name</td>
+                        <td>@request.LeaveTypeName</td>
                         <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                         <td>@request.WorkingDaysCount</td>
                         <td>
@@ -86,7 +90,7 @@ else
                             @if (isManager && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
                             {
                                 <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="d-inline">
-                                    <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                                    <button type="submit" class="btn btn-accent btn-sm">Approve</button>
                                 </form>
                                 <form asp-action="Reject" method="post" class="d-inline">
                                     <input type="hidden" name="Id" value="@request.Id" />
@@ -116,4 +120,19 @@ else
             </tbody>
         </table>
     </div>
+}
+
+@if (Model.PageCount > 1)
+{
+    <nav aria-label="Leave request pages" class="mt-4">
+        <ul class="pagination">
+            <li class="page-item @(Model.Page <= 1 ? "disabled" : string.Empty)">
+                <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page - 1)">Previous</a>
+            </li>
+            <li class="page-item disabled"><span class="page-link">Page @Model.Page of @Model.PageCount</span></li>
+            <li class="page-item @(Model.Page >= Model.PageCount ? "disabled" : string.Empty)">
+                <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page + 1)">Next</a>
+            </li>
+        </ul>
+    </nav>
 }

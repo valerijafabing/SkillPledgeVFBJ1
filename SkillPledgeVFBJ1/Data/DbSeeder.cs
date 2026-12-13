@@ -7,8 +7,6 @@ namespace SkillPledgeVFBJ1.Data;
 
 public static class DbSeeder
 {
-    private const string DemoPassword = "Demo!2026";
-
     public static async Task SeedAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
@@ -69,7 +67,6 @@ public static class DbSeeder
             "Kovač",
             "48392017460",
             engineering,
-            isManager: true,
             totalVacationDays: 26);
         var dev1 = await EnsureEmployeeAsync(
             context,
@@ -78,7 +75,6 @@ public static class DbSeeder
             "Babić",
             "72613590826",
             engineering,
-            isManager: false,
             totalVacationDays: 22);
         var dev2 = await EnsureEmployeeAsync(
             context,
@@ -87,7 +83,6 @@ public static class DbSeeder
             "Horvat",
             "51938264079",
             engineering,
-            isManager: false,
             totalVacationDays: 20);
         var fin1 = await EnsureEmployeeAsync(
             context,
@@ -96,7 +91,6 @@ public static class DbSeeder
             "Marić",
             "83017462954",
             financeHr,
-            isManager: true,
             totalVacationDays: 25);
         var fin2 = await EnsureEmployeeAsync(
             context,
@@ -105,7 +99,6 @@ public static class DbSeeder
             "Novak",
             "29465018376",
             productDesign,
-            isManager: false,
             totalVacationDays: 20);
 
         await EnsureSampleDataAsync(
@@ -192,15 +185,10 @@ public static class DbSeeder
             {
                 UserName = email,
                 Email = email,
-                EmailConfirmed = true
+                EmailConfirmed = false
             };
-            var createResult = await userManager.CreateAsync(user, DemoPassword);
+            var createResult = await userManager.CreateAsync(user);
             EnsureSucceeded(createResult, $"creating demo user '{email}'");
-        }
-        else if (string.IsNullOrEmpty(user.PasswordHash))
-        {
-            var passwordResult = await userManager.AddPasswordAsync(user, DemoPassword);
-            EnsureSucceeded(passwordResult, $"adding a password to demo user '{email}'");
         }
 
         if (!await userManager.IsInRoleAsync(user, role))
@@ -219,7 +207,6 @@ public static class DbSeeder
         string lastName,
         string oib,
         Department department,
-        bool isManager,
         int totalVacationDays)
     {
         if (!OibValidator.IsValidOib(oib))
@@ -238,7 +225,6 @@ public static class DbSeeder
         employee.FirstName = firstName;
         employee.LastName = lastName;
         employee.OIB = oib;
-        employee.IsManager = isManager;
         employee.TotalVacationDays = totalVacationDays;
         employee.Department = department;
 

@@ -1,46 +1,38 @@
-using System.Data;
-using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
 [Authorize]
+[Authorize(Roles = "Manager,Employee")]
 public class LeaveRequestsController(
     ApplicationDbContext context,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    ILeaveRequestService leaveRequestService) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1)
     {
-        var requests = context.LeaveRequests
-            .AsNoTracking()
-            .Include(request => request.Employee)
-            .Include(request => request.LeaveType)
-            .AsQueryable();
-
-        if (!User.IsInRole("Manager"))
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
-            var user = await userManager.GetUserAsync(User);
-            if (user is null)
-            {
-                return Challenge();
-            }
-
-            requests = requests.Where(request => request.Employee.UserId == user.Id);
+            return User.IsInRole("Manager") ? Forbid() : NotFound();
         }
 
-        var requestList = await requests
-            .OrderByDescending(request => request.CreatedAt)
-            .ToListAsync();
-        var reviewerIds = requestList
+        var requestList = await leaveRequestService.GetRequestsAsync(
+            profile.EmployeeId,
+            profile.DepartmentId,
+            User.IsInRole("Manager"),
+            page);
+        var reviewerIds = requestList.Requests
             .Where(request => !string.IsNullOrEmpty(request.ReviewedByUserId))
             .Select(request => request.ReviewedByUserId!)
             .Distinct()
@@ -64,6 +56,17 @@ public class LeaveRequestsController(
     [Authorize(Roles = "Manager")]
     public async Task<IActionResult> LeaveCalendar(int? year, int? month, int? departmentId)
     {
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
+
+        if (departmentId.HasValue && departmentId.Value != manager.DepartmentId)
+        {
+            return NotFound();
+        }
+
         var today = DateTime.Today;
         var selectedYear = year is >= 1 and <= 9999 ? year.Value : today.Year;
         var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
@@ -74,6 +77,7 @@ public class LeaveRequestsController(
 
         var departments = await context.Departments
             .AsNoTracking()
+            .Where(department => department.Id == manager.DepartmentId)
             .OrderBy(department => department.Name)
             .Select(department => new LeaveCalendarDepartmentViewModel
             {
@@ -82,18 +86,10 @@ public class LeaveRequestsController(
             })
             .ToListAsync();
 
-        var selectedDepartmentId = departmentId.HasValue &&
-            departments.Any(department => department.Id == departmentId.Value)
-                ? departmentId
-                : null;
+        var selectedDepartmentId = manager.DepartmentId;
         var employeeQuery = context.Employees
             .AsNoTracking()
-            .AsQueryable();
-        if (selectedDepartmentId.HasValue)
-        {
-            employeeQuery = employeeQuery.Where(
-                employee => employee.DepartmentId == selectedDepartmentId.Value);
-        }
+            .Where(employee => employee.DepartmentId == manager.DepartmentId);
 
         var employees = await employeeQuery
             .OrderBy(employee => employee.Department.Name)
@@ -116,11 +112,8 @@ public class LeaveRequestsController(
                  request.Status == LeaveStatus.Pending) &&
                 request.StartDate <= monthEnd &&
                 request.EndDate >= monthStart);
-        if (selectedDepartmentId.HasValue)
-        {
-            leaveQuery = leaveQuery.Where(
-                request => request.Employee.DepartmentId == selectedDepartmentId.Value);
-        }
+        leaveQuery = leaveQuery.Where(
+            request => request.Employee.DepartmentId == manager.DepartmentId);
 
         var leaveRequests = await leaveQuery
             .Select(request => new LeaveCalendarRequestViewModel
@@ -216,6 +209,11 @@ public class LeaveRequestsController(
     [HttpGet]
     public async Task<IActionResult> Create()
     {
+        if (await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User) is null)
+        {
+            return NotFound();
+        }
+
         var user = await userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -239,13 +237,10 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(LeaveRequestFormViewModel model)
     {
-        AddDateRangeValidationError(model);
-        if (model.StartDate.HasValue &&
-            model.StartDate.Value < DateOnly.FromDateTime(DateTime.Today))
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
-            ModelState.AddModelError(
-                nameof(model.StartDate),
-                "Leave start date cannot be in the past");
+            return NotFound();
         }
 
         if (!ModelState.IsValid)
@@ -254,221 +249,99 @@ public class LeaveRequestsController(
             return View(model);
         }
 
-        var leaveType = await context.LeaveTypes
-            .AsNoTracking()
-            .SingleOrDefaultAsync(type => type.Id == model.LeaveTypeId);
-        if (leaveType is null)
+        var result = await leaveRequestService.CreateAsync(
+            profile.EmployeeId,
+            model.LeaveTypeId!.Value,
+            model.StartDate!.Value,
+            model.EndDate!.Value,
+            model.Reason,
+            profile.UserId);
+        if (result.Status == LeaveRequestOperationStatus.Succeeded)
         {
-            ModelState.AddModelError(nameof(model.LeaveTypeId), "Select a valid leave type.");
+            return RedirectToAction(nameof(Index));
         }
 
-        if (!ModelState.IsValid || leaveType is null)
-        {
-            await PopulateLeaveTypesAsync(model);
-            return View(model);
-        }
-
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
-        {
-            return Challenge();
-        }
-
-        await using var transaction = await context.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable);
-        var employeeDetails = await context.Employees
-            .AsNoTracking()
-            .Where(item => item.UserId == user.Id)
-            .Select(item => new { item.Id, item.DepartmentId })
-            .SingleOrDefaultAsync();
-        if (employeeDetails is null)
+        if (result.Status == LeaveRequestOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        if (!await AcquireDepartmentApprovalLockAsync(employeeDetails.DepartmentId))
+        if (result.Status == LeaveRequestOperationStatus.DepartmentLockUnavailable)
         {
             TempData["ErrorMessage"] = "Could not safely check department availability. Please try again.";
             return RedirectToAction(nameof(Index));
         }
 
-        var employee = await context.Employees
-            .AsNoTracking()
-            .Include(item => item.LeaveRequests)
-                .ThenInclude(request => request.LeaveType)
-            .SingleOrDefaultAsync(item => item.Id == employeeDetails.Id);
-        if (employee is null)
+        var error = result.Status switch
         {
-            return NotFound();
-        }
-
-        var startDate = model.StartDate!.Value;
-        var endDate = model.EndDate!.Value;
-        var workingDaysCount = LeaveRequest.CalculateWorkingDays(startDate, endDate);
-        if (workingDaysCount == 0)
-        {
-            ModelState.AddModelError(
-                nameof(model.EndDate),
-                "Selected dates contain no working days (weekend only).");
-        }
-
-        if (employee.HasPersonalLeaveOverlap(startDate, endDate))
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "You already have a pending or approved leave request for these dates.");
-        }
-        else if (await HasDepartmentOverlapAsync(employee.DepartmentId, startDate, endDate))
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "Someone in your department already has overlapping pending or approved leave.");
-        }
-
-        if (leaveType.DeductsFromVacation &&
-            !employee.HasSufficientVacationBalance(startDate, endDate))
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "Insufficient annual leave balance for one or more calendar years in this request.");
-        }
-
-        if (!ModelState.IsValid)
-        {
-            await PopulateLeaveTypesAsync(model);
-            return View(model);
-        }
-
-        var requiresApproval = leaveType.RequiresApproval;
-        context.LeaveRequests.Add(new LeaveRequest
-        {
-            EmployeeId = employee.Id,
-            LeaveTypeId = leaveType.Id,
-            StartDate = startDate,
-            EndDate = endDate,
-            WorkingDaysCount = workingDaysCount,
-            Reason = model.Reason,
-            Status = requiresApproval ? LeaveStatus.Pending : LeaveStatus.Approved,
-            ReviewedByUserId = requiresApproval ? null : user.Id,
-            ReviewedAt = requiresApproval ? null : DateTime.UtcNow
-        });
-
-        await context.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return RedirectToAction(nameof(Index));
+            LeaveRequestOperationStatus.InvalidLeaveType =>
+                (nameof(model.LeaveTypeId), "Select a valid leave type."),
+            LeaveRequestOperationStatus.InvalidDateRange =>
+                (nameof(model.EndDate), "End date cannot be earlier than start date."),
+            LeaveRequestOperationStatus.StartDateInPast =>
+                (nameof(model.StartDate), "Leave start date cannot be in the past."),
+            LeaveRequestOperationStatus.NoWorkingDays =>
+                (nameof(model.EndDate), "Selected dates contain no working days (weekend only)."),
+            LeaveRequestOperationStatus.PersonalOverlap =>
+                (string.Empty, "You already have a pending or approved leave request for these dates."),
+            LeaveRequestOperationStatus.DepartmentOverlap =>
+                (string.Empty, "Someone in your department already has overlapping pending or approved leave."),
+            LeaveRequestOperationStatus.InsufficientVacationBalance =>
+                (string.Empty, "Insufficient annual leave balance for one or more calendar years in this request."),
+            _ => (string.Empty, "The leave request could not be submitted. Please try again.")
+        };
+        ModelState.AddModelError(error.Item1, error.Item2);
+        await PopulateLeaveTypesAsync(model);
+        return View(model);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id)
     {
-        if (!User.IsInRole("Manager"))
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
         {
             return Forbid();
         }
 
-        var requestDetails = await context.LeaveRequests
-            .AsNoTracking()
-            .Where(leaveRequest => leaveRequest.Id == id)
-            .Select(leaveRequest => new
-            {
-                leaveRequest.Employee.DepartmentId,
-                EmployeeUserId = leaveRequest.Employee.UserId
-            })
-            .SingleOrDefaultAsync();
-        if (requestDetails is null)
+        var result = await leaveRequestService.ApproveAsync(
+            id,
+            manager.DepartmentId,
+            manager.UserId);
+        if (result.Status == LeaveRequestOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
-        {
-            return Challenge();
-        }
-
-        if (requestDetails.EmployeeUserId == user.Id)
+        if (result.Status == LeaveRequestOperationStatus.SelfReview)
         {
             return Forbid();
         }
 
-        await using var transaction = await context.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable);
-        if (!await AcquireDepartmentApprovalLockAsync(requestDetails.DepartmentId))
+        if (result.Status == LeaveRequestOperationStatus.Succeeded)
         {
-            TempData["ErrorMessage"] = "Could not safely check department availability. Please try again.";
+            TempData["StatusMessage"] = "Leave request approved.";
             return RedirectToAction(nameof(Index));
         }
 
-        var request = await context.LeaveRequests
-            .Include(leaveRequest => leaveRequest.Employee)
-                .ThenInclude(employee => employee.LeaveRequests)
-                    .ThenInclude(existingRequest => existingRequest.LeaveType)
-            .Include(leaveRequest => leaveRequest.LeaveType)
-            .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == id);
-        if (request is null)
+        TempData["ErrorMessage"] = result.Status switch
         {
-            return NotFound();
-        }
-
-        if (request.Status != LeaveStatus.Pending)
-        {
-            TempData["ErrorMessage"] = "Only pending leave requests can be approved.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        if (request.StartDate < today)
-        {
-            TempData["ErrorMessage"] = "Leave requests starting in the past cannot be approved.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        var workingDaysCount = LeaveRequest.CalculateWorkingDays(
-            request.StartDate,
-            request.EndDate);
-        if (workingDaysCount == 0)
-        {
-            TempData["ErrorMessage"] = "Leave requests must include at least one working day.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (request.Employee.HasPersonalLeaveOverlap(
-                request.StartDate,
-                request.EndDate,
-                request.Id))
-        {
-            TempData["ErrorMessage"] = "This employee has another overlapping pending or approved leave request.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (await HasDepartmentOverlapAsync(
-                request.Employee.DepartmentId,
-                request.StartDate,
-                request.EndDate,
-                request.Id))
-        {
-            TempData["ErrorMessage"] =
-                "Department conflict: another employee has overlapping pending or approved leave.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (request.LeaveType.DeductsFromVacation &&
-            !request.Employee.HasSufficientVacationBalance(request.StartDate, request.EndDate))
-        {
-            TempData["ErrorMessage"] =
-                "Insufficient annual leave balance for one or more calendar years in this request.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        request.Status = LeaveStatus.Approved;
-        request.ReviewedByUserId = user.Id;
-        request.ReviewedAt = DateTime.UtcNow;
-        request.WorkingDaysCount = workingDaysCount;
-
-        await context.SaveChangesAsync();
-        await transaction.CommitAsync();
-        TempData["StatusMessage"] = "Leave request approved.";
+            LeaveRequestOperationStatus.DepartmentLockUnavailable =>
+                "Could not safely check department availability. Please try again.",
+            LeaveRequestOperationStatus.NotPending => "Only pending leave requests can be approved.",
+            LeaveRequestOperationStatus.StartDateInPast =>
+                "Leave requests starting in the past cannot be approved.",
+            LeaveRequestOperationStatus.NoWorkingDays =>
+                "Leave requests must include at least one working day.",
+            LeaveRequestOperationStatus.PersonalOverlap =>
+                "This employee has another overlapping pending or approved leave request.",
+            LeaveRequestOperationStatus.DepartmentOverlap =>
+                "Department conflict: another employee has overlapping pending or approved leave.",
+            LeaveRequestOperationStatus.InsufficientVacationBalance =>
+                "Insufficient annual leave balance for one or more calendar years in this request.",
+            _ => "The leave request could not be approved. Please try again."
+        };
         return RedirectToAction(nameof(Index));
     }
 
@@ -476,7 +349,8 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reject(LeaveReviewViewModel model)
     {
-        if (!User.IsInRole("Manager"))
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
         {
             return Forbid();
         }
@@ -487,60 +361,34 @@ public class LeaveRequestsController(
             return RedirectToAction(nameof(Index));
         }
 
-        var requestDetails = await context.LeaveRequests
-            .AsNoTracking()
-            .Where(leaveRequest => leaveRequest.Id == model.Id)
-            .Select(leaveRequest => new
-            {
-                leaveRequest.Employee.DepartmentId,
-                EmployeeUserId = leaveRequest.Employee.UserId
-            })
-            .SingleOrDefaultAsync();
-        if (requestDetails is null)
+        var result = await leaveRequestService.RejectAsync(
+            model.Id,
+            manager.DepartmentId,
+            manager.UserId,
+            model.RejectionReason!.Trim());
+        if (result.Status == LeaveRequestOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
-        {
-            return Challenge();
-        }
-
-        if (requestDetails.EmployeeUserId == user.Id)
+        if (result.Status == LeaveRequestOperationStatus.SelfReview)
         {
             return Forbid();
         }
 
-        await using var transaction = await context.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable);
-        if (!await AcquireDepartmentApprovalLockAsync(requestDetails.DepartmentId))
+        if (result.Status == LeaveRequestOperationStatus.Succeeded)
         {
-            TempData["ErrorMessage"] = "Could not safely review this request. Please try again.";
+            TempData["StatusMessage"] = "Leave request rejected.";
             return RedirectToAction(nameof(Index));
         }
 
-        var request = await context.LeaveRequests
-            .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == model.Id);
-        if (request is null)
+        TempData["ErrorMessage"] = result.Status switch
         {
-            return NotFound();
-        }
-
-        if (request.Status != LeaveStatus.Pending)
-        {
-            TempData["ErrorMessage"] = "Only pending leave requests can be rejected.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        request.Status = LeaveStatus.Rejected;
-        request.ReviewedByUserId = user.Id;
-        request.ReviewedAt = DateTime.UtcNow;
-        request.RejectionReason = model.RejectionReason!.Trim();
-
-        await context.SaveChangesAsync();
-        await transaction.CommitAsync();
-        TempData["StatusMessage"] = "Leave request rejected.";
+            LeaveRequestOperationStatus.DepartmentLockUnavailable =>
+                "Could not safely review this request. Please try again.",
+            LeaveRequestOperationStatus.NotPending => "Only pending leave requests can be rejected.",
+            _ => "The leave request could not be rejected. Please try again."
+        };
         return RedirectToAction(nameof(Index));
     }
 
@@ -548,33 +396,23 @@ public class LeaveRequestsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Withdraw(int id, string? returnUrl = null)
     {
-        var request = await context.LeaveRequests
-            .Include(leaveRequest => leaveRequest.Employee)
-            .SingleOrDefaultAsync(leaveRequest => leaveRequest.Id == id);
-        if (request is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
+        var result = await leaveRequestService.WithdrawAsync(id, profile.EmployeeId);
+        if (result.Status == LeaveRequestOperationStatus.NotFound)
         {
-            return Challenge();
+            return NotFound();
         }
 
-        if (request.Employee.UserId != user.Id)
-        {
-            return Forbid();
-        }
-
-        if (request.Status != LeaveStatus.Pending)
+        if (result.Status == LeaveRequestOperationStatus.NotPending)
         {
             TempData["ErrorMessage"] = "Only pending leave requests can be withdrawn.";
             return RedirectToAction(nameof(Index));
         }
-
-        context.LeaveRequests.Remove(request);
-        await context.SaveChangesAsync();
 
         TempData["StatusMessage"] = "Leave request withdrawn.";
         if (Url.IsLocalUrl(returnUrl))
@@ -597,62 +435,4 @@ public class LeaveRequestsController(
             .ToListAsync();
     }
 
-    private async Task<bool> HasDepartmentOverlapAsync(
-        int departmentId,
-        DateOnly startDate,
-        DateOnly endDate,
-        int? excludeRequestId = null)
-    {
-        var department = await context.Departments
-            .AsNoTracking()
-            .Include(item => item.Employees)
-                .ThenInclude(employee => employee.LeaveRequests)
-            .SingleAsync(item => item.Id == departmentId);
-
-        return department.HasOverlappingLeave(startDate, endDate, excludeRequestId);
-    }
-
-    private async Task<bool> AcquireDepartmentApprovalLockAsync(int departmentId)
-    {
-        if (!context.Database.IsSqlServer())
-        {
-            throw new InvalidOperationException(
-                "Leave approval serialization requires the configured SQL Server provider.");
-        }
-
-        var resourceName = $"WorkPulse.LeaveApproval.Department.{departmentId}";
-        var connection = context.Database.GetDbConnection();
-        await using var command = connection.CreateCommand();
-        command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
-        command.CommandText = """
-            DECLARE @lockResult int;
-            EXEC @lockResult = sys.sp_getapplock
-                @Resource = @resourceName,
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction',
-                @LockTimeout = 15000;
-            SELECT @lockResult;
-            """;
-        var resourceParameter = command.CreateParameter();
-        resourceParameter.ParameterName = "@resourceName";
-        resourceParameter.Value = resourceName;
-        command.Parameters.Add(resourceParameter);
-        var lockResult = Convert.ToInt32(
-            await command.ExecuteScalarAsync(),
-            CultureInfo.InvariantCulture);
-
-        return lockResult >= 0;
-    }
-
-    private void AddDateRangeValidationError(LeaveRequestFormViewModel model)
-    {
-        if (model.StartDate.HasValue &&
-            model.EndDate.HasValue &&
-            model.EndDate.Value < model.StartDate.Value)
-        {
-            ModelState.AddModelError(
-                nameof(model.EndDate),
-                "End date cannot be earlier than start date");
-        }
-    }
 }

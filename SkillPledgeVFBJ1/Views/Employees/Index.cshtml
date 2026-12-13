@@ -1,31 +1,32 @@
-@model IReadOnlyList<SkillPledgeVFBJ1.Models.Employee>
+@model SkillPledgeVFBJ1.ViewModels.EmployeeDirectoryViewModel
 @{
     ViewData["Title"] = "Employees";
-    var search = ViewData["Search"] as string ?? string.Empty;
-    var departmentId = ViewData["DepartmentId"] as int?;
-    var sort = ViewData["Sort"] as string ?? "name";
+    var search = Model.Search;
+    var departmentId = (int?)Model.DepartmentId;
+    var sort = Model.Sort;
     var departments = ViewData["Departments"] as IReadOnlyList<SkillPledgeVFBJ1.Models.Department> ?? [];
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="wp-page-header d-flex justify-content-between align-items-center mb-4">
     <div>
         <h1>Employees</h1>
         <p class="text-muted mb-0">Meet the people behind WorkPulse.</p>
     </div>
     <div class="d-flex align-items-center gap-2">
-        <span class="badge text-bg-secondary">@Model.Count employees</span>
+        <span class="badge text-bg-secondary">@Model.TotalCount employees</span>
         @if (User.IsInRole("Manager"))
         {
-            <a asp-action="ExportPayrollCsv" class="btn btn-outline-success">Export Payroll CSV</a>
+            <a asp-action="ExportPayrollCsv" class="btn btn-accent">Export Payroll CSV</a>
+            <a asp-action="Create" class="btn btn-primary">Add employee</a>
         }
         @if (User.Identity?.IsAuthenticated == true)
         {
-            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary">+ Log Working Hours</a>
+            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-outline-primary">Log Working Hours</a>
         }
     </div>
 </div>
 
-<form asp-action="Index" method="get" class="row g-2 align-items-end mb-4">
+<form asp-action="Index" method="get" class="wp-filter-panel row g-2 align-items-end mb-4">
     <div class="col-md-4">
         <label for="search" class="form-label">Search employees</label>
         <input id="search" name="search" value="@search" class="form-control" placeholder="Name or OIB" />
@@ -54,39 +55,86 @@
     </div>
 </form>
 
-@if (Model.Count == 0)
+@if (Model.Items.Count == 0)
 {
-    <div class="alert alert-info" role="status">No employees found</div>
+    <div class="wp-empty-state" role="status">
+        <h2 class="h5">No employees found</h2>
+        <p class="text-muted mb-0">Try changing your search or filters.</p>
+    </div>
 }
 else
 {
     <div class="row g-3">
-        @foreach (var employee in Model)
+        @foreach (var employee in Model.Items)
         {
             <div class="col-md-6 col-xl-4">
-                <article class="card h-100 shadow-sm">
+                <article class="card wp-employee-card h-100 shadow-sm">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
                                 <h2 class="h5 mb-1">@employee.FirstName @employee.LastName</h2>
-                                <p class="text-muted mb-3">@employee.Department.Name | @(employee.IsManager ? "Manager" : "Employee")</p>
+                                <p class="text-muted mb-3">@employee.DepartmentName | @(employee.IsManager ? "Manager" : "Employee")</p>
                             </div>
                             @if (employee.IsManager)
                             {
                                 <span class="badge text-bg-primary">Manager</span>
                             }
                         </div>
-                        <partial name="_LeaveProgress" model="employee" />
-                        <p class="mb-3"><strong>Total logged hours:</strong> @employee.CalculateTotalWorkedHours().ToString("0.##")</p>
+                        @{
+                            var usedPercentage = employee.VacationUsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                        }
+                        <div class="mb-3">
+                            <p class="mb-2"><strong>Annual leave (@DateTime.Today.Year):</strong> @employee.UsedVacationDays used, @Math.Max(0, employee.RemainingVacationDays) of @employee.EntitlementDays days remaining</p>
+                            <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@usedPercentage" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-bar @(employee.VacationUsedPercentage >= 100 ? "bg-danger" : string.Empty)" style="width: @usedPercentage%"></div>
+                            </div>
+                        </div>
+                        <p class="mb-3"><strong>Total logged hours:</strong> @employee.TotalWorkedHours.ToString("0.##")</p>
                         @if (employee.IsManager)
                         {
                             <p class="mb-3"><strong>Team size:</strong> @employee.TeamSize</p>
                         }
-                        <partial name="_BonusSummary" model="employee" />
+                        <section class="border rounded p-3 mb-3">
+                            <h3 class="h6">Monthly bonus and overtime</h3>
+                            @if (employee.IsManager)
+                            {
+                                <p class="mb-0 text-success"><strong>Manager allowance:</strong> @employee.ManagerAllowance.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) EUR</p>
+                            }
+                            else
+                            {
+                                <p><strong>Overtime:</strong> <span class="text-success">@(employee.MonthlyOvertimeHours == 0 ? "0.00 h" : $"{employee.MonthlyOvertimeHours.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} overtime hours")</span></p>
+                                <p class="mb-0 text-success"><strong>Bonus:</strong> @employee.MonthlyBonus.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) EUR</p>
+                            }
+                        </section>
                         <a asp-action="Details" asp-route-id="@employee.Id" class="btn btn-outline-primary">View profile</a>
                     </div>
                 </article>
             </div>
+        }
+
+        @if (Model.PageCount > 1)
+        {
+            <nav aria-label="Employee pages" class="mt-4">
+                <ul class="pagination">
+                    <li class="page-item @(Model.Page <= 1 ? "disabled" : string.Empty)">
+                        <a class="page-link"
+                           asp-action="Index"
+                           asp-route-search="@Model.Search"
+                           asp-route-departmentId="@Model.DepartmentId"
+                           asp-route-sort="@Model.Sort"
+                           asp-route-page="@(Model.Page - 1)">Previous</a>
+                    </li>
+                    <li class="page-item disabled"><span class="page-link">Page @Model.Page of @Model.PageCount</span></li>
+                    <li class="page-item @(Model.Page >= Model.PageCount ? "disabled" : string.Empty)">
+                        <a class="page-link"
+                           asp-action="Index"
+                           asp-route-search="@Model.Search"
+                           asp-route-departmentId="@Model.DepartmentId"
+                           asp-route-sort="@Model.Sort"
+                           asp-route-page="@(Model.Page + 1)">Next</a>
+                    </li>
+                </ul>
+            </nav>
         }
     </div>
 }

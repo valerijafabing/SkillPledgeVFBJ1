@@ -1,17 +1,16 @@
 @model SkillPledgeVFBJ1.ViewModels.DashboardViewModel
 @{
     ViewData["Title"] = "My WorkPulse";
-    var workLogHourBreakdowns = Model.Employee.CalculateWorkLogHourBreakdowns();
 }
 
 <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
         <h1>My WorkPulse</h1>
-        <p class="text-muted mb-0">@Model.Employee.FirstName @Model.Employee.LastName · @Model.Employee.Department.Name</p>
+        <p class="text-muted mb-0">@Model.Employee.FirstName @Model.Employee.LastName · @Model.Employee.DepartmentName</p>
     </div>
 </div>
 
-<section class="card border-@(Model.ClockInStartedAt.HasValue ? "danger" : "success") border-2 mb-4" aria-labelledby="shift-clock-heading">
+<section class="card wp-shift-card @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4" aria-labelledby="shift-clock-heading">
     <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
             <h2 class="h5 mb-2" id="shift-clock-heading">Shift clock</h2>
@@ -43,13 +42,13 @@
                            value="0"
                            class="form-control" />
                 </div>
-                <button type="submit" class="btn btn-danger btn-lg">Clock Out &amp; Save Shift</button>
+                <button type="submit" class="btn btn-accent btn-lg">Clock Out &amp; Save Shift</button>
             </form>
         }
         else
         {
             <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
-                <button type="submit" class="btn btn-success btn-lg">Clock In Now</button>
+                <button type="submit" class="btn btn-primary btn-lg">Clock In Now</button>
             </form>
         }
     </div>
@@ -57,16 +56,19 @@
 
 <div class="row g-3 mb-4">
     <div class="col-md-4">
-        <section class="card h-100">
+        <section class="card wp-metric-card h-100">
             <div class="card-body">
                 <h2 class="h6 text-muted">Remaining Vacation Days</h2>
                 <p class="display-6 mb-3">@Model.RemainingVacationDays</p>
-                <partial name="_LeaveProgress" model="Model.Employee" />
+                <p class="mb-2"><strong>Annual leave (@Model.LeaveBalance.Year):</strong> @Model.LeaveBalance.UsedDays used, @Model.LeaveBalance.RemainingDays of @Model.LeaveBalance.EntitlementDays days remaining</p>
+                <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@Model.LeaveBalance.UsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar @(Model.LeaveBalance.UsedPercentage >= 100 ? "bg-danger" : string.Empty)" style="width: @Model.LeaveBalance.UsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                </div>
             </div>
         </section>
     </div>
     <div class="col-md-4">
-        <section class="card h-100">
+        <section class="card wp-metric-card h-100">
             <div class="card-body">
                 <h2 class="h6 text-muted">Total Worked Hours</h2>
                 <p class="display-6 mb-0">@Model.TotalWorkedHours.ToString("0.##")</p>
@@ -74,7 +76,7 @@
         </section>
     </div>
     <div class="col-md-4">
-        <section class="card h-100">
+        <section class="card wp-metric-card h-100">
             <div class="card-body">
                 <h2 class="h6 text-muted">Total Overtime Hours</h2>
                 <p class="display-6 mb-0">@Model.TotalOvertimeHours.ToString("0.##")</p>
@@ -83,14 +85,17 @@
     </div>
 </div>
 
-<section class="mb-5">
+<section class="wp-panel mb-5">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h4 mb-0">My Work Logs</h2>
-        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log working hours</a>
+        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-accent btn-sm">Log working hours</a>
     </div>
     @if (Model.WorkLogs.Count == 0)
     {
-        <p class="text-muted">No work logs yet. <a asp-controller="WorkLogs" asp-action="Create">Log your first shift</a>.</p>
+        <div class="wp-empty-state">
+            <p class="text-muted mb-2">No work logs yet.</p>
+            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log your first shift</a>
+        </div>
     }
     else
     {
@@ -116,9 +121,9 @@
                             <td>@log.StartTime.ToString("HH:mm")</td>
                             <td>@log.EndTime.ToString("HH:mm")</td>
                             <td>@log.BreakDurationMinutes</td>
-                            <td>@log.CalculateDurationHours().ToString("0.##")</td>
-                            <td>@workLogHourBreakdowns[log].RegularHours.ToString("0.##")</td>
-                            <td>@workLogHourBreakdowns[log].OvertimeHours.ToString("0.##")</td>
+                            <td>@log.DurationHours.ToString("0.##")</td>
+                            <td>@log.RegularHours.ToString("0.##")</td>
+                            <td>@log.OvertimeHours.ToString("0.##")</td>
                             <td class="text-nowrap">
                                 @if (User.IsInRole("Manager"))
                                 {
@@ -134,14 +139,17 @@
     }
 </section>
 
-<section>
+<section class="wp-panel">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h4 mb-0">My Leave Requests</h2>
-        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request leave</a>
+        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-accent btn-sm">Request leave</a>
     </div>
     @if (Model.LeaveRequests.Count == 0)
     {
-        <p class="text-muted">No leave requests yet. <a asp-controller="LeaveRequests" asp-action="Create">Request annual leave</a>.</p>
+        <div class="wp-empty-state">
+            <p class="text-muted mb-2">No leave requests yet.</p>
+            <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request annual leave</a>
+        </div>
     }
     else
     {
@@ -160,12 +168,8 @@
                 <tbody>
                     @foreach (var request in Model.LeaveRequests)
                     {
-                        var hasOverlap = Model.Employee.Department.HasOverlappingLeave(
-                            request.StartDate,
-                            request.EndDate,
-                            request.Id);
                         <tr>
-                            <td>@request.LeaveType.Name</td>
+                            <td>@request.LeaveTypeName</td>
                             <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
                             <td>@request.WorkingDaysCount</td>
                             <td>
@@ -176,7 +180,7 @@
                                 }
                             </td>
                             <td>
-                                @if (hasOverlap)
+                                @if (request.HasDepartmentOverlap)
                                 {
                                     <span class="badge text-bg-warning">Department overlap</span>
                                 }

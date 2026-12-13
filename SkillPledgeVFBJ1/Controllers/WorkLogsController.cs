@@ -3,32 +3,39 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
 
+[Authorize(Roles = "Manager,Employee")]
 public class WorkLogsController(
     ApplicationDbContext context,
-    UserManager<IdentityUser> userManager) : Controller
+    UserManager<IdentityUser> userManager,
+    IWorkLogService workLogService) : Controller
 {
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> Delete(int id)
     {
-        var log = await context.WorkLogs
-            .AsNoTracking()
-            .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog => workLog.Id == id);
-
-        if (log is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        if (!await IsOwner(log))
+        var log = await context.WorkLogs
+            .AsNoTracking()
+            .Include(workLog => workLog.Employee)
+            .SingleOrDefaultAsync(workLog =>
+                workLog.Id == id &&
+                workLog.EmployeeId == profile.EmployeeId);
+
+        if (log is null)
         {
-            return Forbid();
+            return NotFound();
         }
 
         return View(log);
@@ -40,31 +47,30 @@ public class WorkLogsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteConfirmed(int id)
     {
-        var log = await context.WorkLogs
-            .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog => workLog.Id == id);
-
-        if (log is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        if (!await IsOwner(log))
+        var result = await workLogService.DeleteLogAsync(id, profile.EmployeeId);
+        if (result.Status == WorkLogOperationStatus.NotFound)
         {
-            return Forbid();
+            return NotFound();
         }
 
-        var employeeId = log.EmployeeId;
-        context.WorkLogs.Remove(log);
-        await context.SaveChangesAsync();
-
-        return RedirectToAction("Details", "Employees", new { id = employeeId });
+        return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
     [Authorize]
     [HttpGet]
-    public IActionResult Create()
+    public async Task<IActionResult> Create()
     {
+        if (await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User) is null)
+        {
+            return NotFound();
+        }
+
         return View(new WorkLogFormViewModel());
     }
 
@@ -72,10 +78,18 @@ public class WorkLogsController(
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
+
         var log = await context.WorkLogs
             .AsNoTracking()
             .Include(workLog => workLog.Employee)
-            .SingleOrDefaultAsync(workLog => workLog.Id == id);
+            .SingleOrDefaultAsync(workLog =>
+                workLog.Id == id &&
+                workLog.Employee.DepartmentId == manager.DepartmentId);
 
         if (log is null)
         {
@@ -98,44 +112,28 @@ public class WorkLogsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(WorkLogFormViewModel model)
     {
-        var log = await context.WorkLogs
-            .Include(workLog => workLog.Employee)
-                .ThenInclude(employee => employee.WorkLogs)
-            .SingleOrDefaultAsync(workLog => workLog.Id == model.Id);
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
 
-        if (log is null)
+        var result = await workLogService.UpdateLogAsync(
+            model.Id,
+            manager.DepartmentId,
+            model);
+        if (result.Status == WorkLogOperationStatus.NotFound)
         {
             return NotFound();
         }
 
-        AddTimeRangeValidationError(model);
-
-        if (!ModelState.IsValid)
+        if (result.Status != WorkLogOperationStatus.Succeeded)
         {
+            AddWorkLogOperationError(result.Status);
             return View(model);
         }
 
-        var date = model.Date!.Value;
-        var startTime = model.StartTime!.Value;
-        var endTime = model.EndTime!.Value;
-
-        if (log.Employee.HasShiftOverlap(date, startTime, endTime, model.Id))
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "This shift overlaps with an existing work log on the selected date");
-            return View(model);
-        }
-
-        log.Date = date;
-        log.StartTime = startTime;
-        log.EndTime = endTime;
-        log.BreakDurationMinutes = model.BreakDurationMinutes;
-        log.Note = model.Note;
-
-        await context.SaveChangesAsync();
-
-        return RedirectToAction("Details", "Employees", new { id = log.EmployeeId });
+        return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
     [Authorize]
@@ -150,46 +148,25 @@ public class WorkLogsController(
             return View(model);
         }
 
-        var date = model.Date!.Value;
-        var startTime = model.StartTime!.Value;
-        var endTime = model.EndTime!.Value;
-
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
-        {
-            return Challenge();
-        }
-
-        var employee = await context.Employees
-            .AsNoTracking()
-            .Include(item => item.WorkLogs)
-            .SingleOrDefaultAsync(item => item.UserId == user.Id);
-        if (employee is null)
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
         {
             return NotFound();
         }
 
-        if (employee.HasShiftOverlap(date, startTime, endTime))
+        var result = await workLogService.CreateLogAsync(profile.EmployeeId, model);
+        if (result.Status == WorkLogOperationStatus.NotFound)
         {
-            ModelState.AddModelError(
-                string.Empty,
-                "This shift overlaps with an existing work log on the selected date");
+            return NotFound();
+        }
+
+        if (result.Status != WorkLogOperationStatus.Succeeded)
+        {
+            AddWorkLogOperationError(result.Status);
             return View(model);
         }
 
-        context.WorkLogs.Add(new WorkLog
-        {
-            EmployeeId = employee.Id,
-            Date = date,
-            StartTime = startTime,
-            EndTime = endTime,
-            BreakDurationMinutes = model.BreakDurationMinutes,
-            Note = model.Note
-        });
-
-        await context.SaveChangesAsync();
-
-        return RedirectToAction("Details", "Employees", new { id = employee.Id });
+        return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
     private void AddTimeRangeValidationError(WorkLogFormViewModel model)
@@ -215,9 +192,25 @@ public class WorkLogsController(
         }
     }
 
-    private async Task<bool> IsOwner(WorkLog log)
+    private void AddWorkLogOperationError(WorkLogOperationStatus status)
     {
-        var user = await userManager.GetUserAsync(User);
-        return user is not null && log.Employee.UserId == user.Id;
+        switch (status)
+        {
+            case WorkLogOperationStatus.InvalidTimeRange:
+                ModelState.AddModelError(
+                    nameof(WorkLogFormViewModel.EndTime),
+                    "End time must be strictly after start time.");
+                break;
+            case WorkLogOperationStatus.BreakExceedsDuration:
+                ModelState.AddModelError(
+                    nameof(WorkLogFormViewModel.BreakDurationMinutes),
+                    "Break duration cannot exceed the recorded shift duration.");
+                break;
+            case WorkLogOperationStatus.OverlapsExistingWorkLog:
+                ModelState.AddModelError(
+                    string.Empty,
+                    "This shift overlaps with an existing work log on the selected date.");
+                break;
+        }
     }
 }

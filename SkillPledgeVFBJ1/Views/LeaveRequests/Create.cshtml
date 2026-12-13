@@ -5,7 +5,7 @@
 
 <h1>Request annual leave</h1>
 
-<form asp-action="Create" method="post">
+<form asp-action="Create" method="post" class="wp-form-panel">
     <div asp-validation-summary="All" class="text-danger"></div>
     <div class="mb-3">
         <label asp-for="LeaveTypeId" class="form-label">Leave type</label>
@@ -29,7 +29,7 @@
         <textarea asp-for="Reason" class="form-control" rows="3"></textarea>
         <span asp-validation-for="Reason" class="text-danger"></span>
     </div>
-    <button type="submit" class="btn btn-primary">Submit request</button>
+    <button type="submit" class="btn btn-accent">Submit request</button>
     <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
 </form>
 

@@ -9,7 +9,7 @@
 
 <section class="border rounded p-3 mb-3">
     <h2 class="h5">Monthly bonus and overtime</h2>
-    @if (Model.IsManager)
+    @if (ViewData["IsManager"] as bool? == true)
     {
         var managerAllowance = 150 + 15 * Model.TeamSize;
         <p class="mb-0 text-success"><strong>Manager allowance:</strong> @managerAllowance.ToString("F2", CultureInfo.InvariantCulture) EUR</p>
