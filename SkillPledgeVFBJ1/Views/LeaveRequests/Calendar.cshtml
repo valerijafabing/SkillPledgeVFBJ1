@@ -3,60 +3,6 @@
     ViewData["Title"] = "Team Calendar";
 }
 
-<style>
-    .leave-calendar {
-        min-width: max-content;
-    }
-
-    .leave-calendar th,
-    .leave-calendar td {
-        min-width: 3.25rem;
-        text-align: center;
-        vertical-align: middle;
-    }
-
-    .leave-calendar .employee-column {
-        min-width: 12rem;
-        text-align: left;
-        position: sticky;
-        left: 0;
-        z-index: 1;
-        background-color: var(--bs-body-bg);
-    }
-
-    .leave-calendar thead .employee-column {
-        z-index: 2;
-    }
-
-    .leave-calendar .weekend-column {
-        background-color: #f1f3f5;
-    }
-
-    .leave-calendar .leave-approved {
-        background-color: #b7e4c7;
-    }
-
-    .leave-calendar .leave-pending {
-        background: repeating-linear-gradient(
-            135deg,
-            #fff3cd,
-            #fff3cd 6px,
-            #ffe69c 6px,
-            #ffe69c 12px);
-    }
-
-    .leave-calendar .overlap-header {
-        background-color: #f8d7da;
-        color: #842029;
-    }
-
-    .leave-calendar .overlap-label {
-        font-size: .65rem;
-        font-weight: 600;
-        white-space: normal;
-    }
-</style>
-
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <h1 class="mb-0">Department leave calendar</h1>
     <div class="d-flex align-items-center gap-2">
@@ -90,7 +36,7 @@
     </div>
 </div>
 
-<form asp-action="LeaveCalendar" method="get" class="row g-2 align-items-end mb-3">
+<form asp-action="LeaveCalendar" method="get" class="wp-filter-panel row g-2 align-items-end mb-3">
     <input type="hidden" name="year" value="@Model.Year" />
     <input type="hidden" name="month" value="@Model.Month" />
     <div class="col-auto">
@@ -102,19 +48,19 @@
     </div>
 </form>
 
-<div class="d-flex flex-wrap gap-3 small mb-2" aria-label="Calendar legend">
-    <span><span class="d-inline-block border border-success-subtle leave-approved me-1" style="width: 1rem; height: 1rem;"></span>Approved</span>
-    <span><span class="d-inline-block border border-warning-subtle leave-pending me-1" style="width: 1rem; height: 1rem;"></span>Pending</span>
-    <span><span class="d-inline-block border overlap-header me-1" style="width: 1rem; height: 1rem;"></span>Department overlap</span>
+<div class="wp-calendar-legend d-flex flex-wrap gap-3 small mb-2" aria-label="Calendar legend">
+    <span><span class="wp-calendar-swatch leave-approved" aria-hidden="true"></span>Approved</span>
+    <span><span class="wp-calendar-swatch leave-pending" aria-hidden="true"></span>Pending</span>
+    <span><span class="wp-calendar-swatch overlap-header" aria-hidden="true"></span>Department overlap</span>
 </div>
 
 @if (Model.Departments.Count == 0 || Model.Departments.All(department => department.Employees.Count == 0))
 {
-    <p class="text-muted">No employees found for this department.</p>
+    <div class="wp-empty-state"><p class="text-muted mb-0">No employees found for this department.</p></div>
 }
 else
 {
-    <div class="table-responsive">
+    <div class="table-responsive wp-calendar-table">
         <table class="table table-bordered table-sm leave-calendar">
             <thead>
                 <tr>
