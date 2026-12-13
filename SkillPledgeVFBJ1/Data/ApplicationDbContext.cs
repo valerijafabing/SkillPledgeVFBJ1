@@ -12,6 +12,7 @@ namespace SkillPledgeVFBJ1.Data
         public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
         public DbSet<WorkLog> WorkLogs => Set<WorkLog>();
         public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
+        public DbSet<ActiveShift> ActiveShifts => Set<ActiveShift>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -20,6 +21,13 @@ namespace SkillPledgeVFBJ1.Data
             builder.Entity<Employee>()
                 .HasIndex(employee => employee.UserId)
                 .IsUnique();
+            builder.Entity<Employee>()
+                .HasIndex(employee => new
+                {
+                    employee.DepartmentId,
+                    employee.LastName,
+                    employee.FirstName
+                });
             builder.Entity<Employee>()
                 .HasIndex(employee => employee.OIB)
                 .IsUnique();
@@ -73,9 +81,35 @@ namespace SkillPledgeVFBJ1.Data
                 .Property(leaveRequest => leaveRequest.Status)
                 .HasConversion<string>()
                 .HasDefaultValue(LeaveStatus.Pending);
+            builder.Entity<LeaveRequest>()
+                .HasIndex(leaveRequest => new
+                {
+                    leaveRequest.EmployeeId,
+                    leaveRequest.Status,
+                    leaveRequest.CreatedAt
+                });
+            builder.Entity<LeaveRequest>()
+                .HasIndex(leaveRequest => new
+                {
+                    leaveRequest.Status,
+                    leaveRequest.StartDate,
+                    leaveRequest.EndDate
+                });
             builder.Entity<WorkLog>()
                 .Property(workLog => workLog.BreakDurationMinutes)
                 .HasDefaultValue(0);
+            builder.Entity<WorkLog>()
+                .HasIndex(workLog => new { workLog.EmployeeId, workLog.Date });
+            builder.Entity<ActiveShift>()
+                .HasKey(activeShift => activeShift.EmployeeId);
+            builder.Entity<ActiveShift>()
+                .Property(activeShift => activeShift.ConcurrencyToken)
+                .IsConcurrencyToken();
+            builder.Entity<ActiveShift>()
+                .HasOne(activeShift => activeShift.Employee)
+                .WithOne(employee => employee.ActiveShift)
+                .HasForeignKey<ActiveShift>(activeShift => activeShift.EmployeeId)
+                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

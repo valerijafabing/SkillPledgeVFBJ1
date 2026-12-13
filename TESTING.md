@@ -4,7 +4,7 @@ This is a manual test plan based on the application code at `07a03a64955dd236842
 
 ## Automated regression tests
 
-Run `dotnet test SkillPledgeVFBJ1.slnx` from the repository root. The xUnit suite covers domain calculations, authorization/provisioning controller regressions, and a SQL Server concurrent-approval integration scenario. The authorization tests use an isolated in-memory database. On Windows the concurrency test creates and removes an isolated LocalDB database; on other systems, set `WORKPULSE_TEST_CONNECTION` to a SQL Server connection that can create and drop a temporary database.
+Run `dotnet test SkillPledgeVFBJ1.slnx` from the repository root. The xUnit suite covers domain calculations, authorization/provisioning controller regressions, service-level leave validation and pagination, active-shift persistence and clock-out behavior, dashboard projections, and a SQL Server concurrent-approval integration scenario. The authorization and service tests use an isolated in-memory database. On Windows the concurrency test creates and removes an isolated LocalDB database; on other systems, set `WORKPULSE_TEST_CONNECTION` to a SQL Server connection that can create and drop a temporary database.
 
 The configured daily standard is `WorkPulse:StandardDailyHours` in `SkillPledgeVFBJ1/appsettings.json` (8 hours by default).
 
@@ -58,6 +58,9 @@ The next Development startup recreates/migrates the database and seeds the accou
 | T06 | On **Log working hours**, leave the date, start time, and end time empty and submit. | Required-field validation appears and no work log is saved. |  |  |
 | T07 | Submit a work log with an end time earlier than or equal to its start time. | The form is returned with an end-time validation error; no work log is saved. |  |  |
 | T08 | As Dev One, try to add a shift on 2026-12-08 from 09:00 to 17:00, overlapping the seeded 08:00–18:00 shift. | The form reports the shift overlap and does not create another work log. |  |  |
+| T40 | Clock in from the dashboard, restart the application without clocking out, then return to the dashboard. | The active shift remains available after restart; submitting clock-in again does not create another active shift. |  |  |
+| T41 | Clock out from an active shift, then submit clock-out again. | The first submission creates one work log; the repeated submission creates no additional work log. |  |  |
+| T42 | Clock in shortly before local midnight and attempt to clock out after midnight. | The existing single-calendar-day rule is enforced, no work log is created, and the active shift is not silently discarded. |  |  |
 
 ## US3 — Browse employees and departments (authenticated only)
 

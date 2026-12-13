@@ -16,6 +16,7 @@ using SkillPledgeVFBJ1.Controllers;
 using SkillPledgeVFBJ1.Areas.Identity.Pages.Account;
 using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
 using Xunit;
 
@@ -121,6 +122,46 @@ public class AuthorizationRegressionTests
 
         Assert.Contains(fixture.Employee.OIB, csv);
         Assert.DoesNotContain(fixture.OtherEmployee.OIB, csv);
+    }
+
+    [Fact]
+    public async Task Employee_directory_paginates_department_results()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var additionalEmployees = new List<Employee>();
+        for (var index = 0; index < 13; index++)
+        {
+            var user = await fixture.CreateUserAsync($"directory-{index}");
+            additionalEmployees.Add(new Employee
+            {
+                UserId = user.Id,
+                FirstName = $"Employee{index:D2}",
+                LastName = "Directory",
+                OIB = index.ToString("D11"),
+                DepartmentId = fixture.EngineeringDepartment.Id
+            });
+        }
+
+        fixture.Context.Employees.AddRange(additionalEmployees);
+        await fixture.Context.SaveChangesAsync();
+
+        var employeeService = fixture.ServiceProvider.GetRequiredService<IEmployeeService>();
+        var firstPage = await employeeService.GetDirectoryAsync(
+            fixture.EngineeringDepartment.Id,
+            search: null,
+            sort: "name",
+            page: 1);
+        var secondPage = await employeeService.GetDirectoryAsync(
+            fixture.EngineeringDepartment.Id,
+            search: null,
+            sort: "name",
+            page: 2);
+
+        Assert.Equal(15, firstPage.TotalCount);
+        Assert.Equal(12, firstPage.Items.Count);
+        Assert.Equal(3, secondPage.Items.Count);
+        Assert.Empty(firstPage.Items.Select(item => item.Id)
+            .Intersect(secondPage.Items.Select(item => item.Id)));
     }
 
     [Fact]
@@ -235,6 +276,7 @@ public class AuthorizationRegressionTests
         public ApplicationDbContext Context { get; }
         public UserManager<IdentityUser> UserManager { get; }
         public RoleManager<IdentityRole> RoleManager { get; }
+        public IServiceProvider ServiceProvider => _scope.ServiceProvider;
         public Department EngineeringDepartment { get; private set; } = null!;
         public Department OtherDepartment { get; private set; } = null!;
         public IdentityUser ManagerUser { get; private set; } = null!;
@@ -251,6 +293,11 @@ public class AuthorizationRegressionTests
             var databaseName = $"AuthorizationTests_{Guid.NewGuid():N}";
             services.AddLogging();
             services.AddDataProtection();
+            services.AddSingleton(TimeProvider.System);
+            services.AddScoped<IWorkLogService, WorkLogService>();
+            services.AddScoped<ILeaveRequestService, LeaveRequestService>();
+            services.AddScoped<IDashboardQueryService, DashboardQueryService>();
+            services.AddScoped<IEmployeeService, EmployeeService>();
             services.AddControllersWithViews();
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseInMemoryDatabase(databaseName)
@@ -284,21 +331,30 @@ public class AuthorizationRegressionTests
 
         public EmployeesController CreateEmployeesController(IdentityUser user)
         {
-            var controller = new EmployeesController(Context, UserManager, RoleManager);
+            var controller = new EmployeesController(
+                Context,
+                UserManager,
+                _scope.ServiceProvider.GetRequiredService<IEmployeeService>());
             ConfigureController(controller, user, "Employees");
             return controller;
         }
 
         public WorkLogsController CreateWorkLogsController(IdentityUser user)
         {
-            var controller = new WorkLogsController(Context, UserManager);
+            var controller = new WorkLogsController(
+                Context,
+                UserManager,
+                _scope.ServiceProvider.GetRequiredService<IWorkLogService>());
             ConfigureController(controller, user, "WorkLogs");
             return controller;
         }
 
         public LeaveRequestsController CreateLeaveRequestsController(IdentityUser user)
         {
-            var controller = new LeaveRequestsController(Context, UserManager);
+            var controller = new LeaveRequestsController(
+                Context,
+                UserManager,
+                _scope.ServiceProvider.GetRequiredService<ILeaveRequestService>());
             ConfigureController(controller, user, "LeaveRequests");
             controller.TempData = new TempDataDictionary(
                 controller.HttpContext,
@@ -308,7 +364,11 @@ public class AuthorizationRegressionTests
 
         public DashboardController CreateDashboardController(IdentityUser user)
         {
-            var controller = new DashboardController(Context, UserManager);
+            var controller = new DashboardController(
+                Context,
+                UserManager,
+                _scope.ServiceProvider.GetRequiredService<IWorkLogService>(),
+                _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>());
             ConfigureController(controller, user, "Dashboard");
             return controller;
         }

@@ -25,7 +25,7 @@ public class PendingLeaveApprovalViewModel
 {
     public int Id { get; init; }
 
-    public Employee Employee { get; init; } = null!;
+    public HomeEmployeeViewModel Employee { get; init; } = new();
 
     public string DepartmentName { get; init; } = string.Empty;
 
@@ -40,6 +40,15 @@ public class PendingLeaveApprovalViewModel
     public LeaveStatus Status { get; init; }
 
     public bool HasDepartmentOverlap { get; init; }
+}
+
+public class HomeEmployeeViewModel
+{
+    public string FirstName { get; init; } = string.Empty;
+
+    public string LastName { get; init; } = string.Empty;
+
+    public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
 }
 
 public class DepartmentAbsenceGroupViewModel

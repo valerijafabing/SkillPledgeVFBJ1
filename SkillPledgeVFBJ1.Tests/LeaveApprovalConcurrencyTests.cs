@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SkillPledgeVFBJ1.Controllers;
 using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
 using Xunit;
 using Xunit.Sdk;
 
@@ -44,8 +45,10 @@ public class LeaveApprovalConcurrencyTests
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddControllersWithViews();
+            services.AddSingleton(TimeProvider.System);
             services.AddDbContext<ApplicationDbContext>(dbOptions =>
                 dbOptions.UseSqlServer(connectionString));
+            services.AddScoped<ILeaveRequestService, LeaveRequestService>();
             services.AddIdentityCore<IdentityUser>()
                 .AddRoles<IdentityRole>()
                 .AddEntityFrameworkStores<ApplicationDbContext>();
@@ -163,7 +166,10 @@ public class LeaveApprovalConcurrencyTests
                 ControllerName = "LeaveRequests",
                 ActionName = "Approve"
             });
-        var controller = new LeaveRequestsController(context, userManager)
+        var controller = new LeaveRequestsController(
+            context,
+            userManager,
+            scope.ServiceProvider.GetRequiredService<ILeaveRequestService>())
         {
             ControllerContext = new ControllerContext(actionContext),
             TempData = new TempDataDictionary(httpContext, new TestTempDataProvider())

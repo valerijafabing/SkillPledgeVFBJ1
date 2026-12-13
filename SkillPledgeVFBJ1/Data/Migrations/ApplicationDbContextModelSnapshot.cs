@@ -224,6 +224,23 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.ActiveShift", b =>
+                {
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("EmployeeId");
+
+                    b.ToTable("ActiveShifts");
+                });
+
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.Department", b =>
                 {
                     b.Property<int>("Id")
@@ -292,13 +309,13 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DepartmentId");
-
                     b.HasIndex("OIB")
                         .IsUnique();
 
                     b.HasIndex("UserId")
                         .IsUnique();
+
+                    b.HasIndex("DepartmentId", "LastName", "FirstName");
 
                     b.ToTable("Employees");
                 });
@@ -343,7 +360,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("nvarchar(max)")
+                        .HasColumnType("nvarchar(450)")
                         .HasDefaultValue("Pending");
 
                     b.Property<int>("WorkingDaysCount")
@@ -351,9 +368,11 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
-
                     b.HasIndex("LeaveTypeId");
+
+                    b.HasIndex("EmployeeId", "Status", "CreatedAt");
+
+                    b.HasIndex("Status", "StartDate", "EndDate");
 
                     b.ToTable("LeaveRequests");
                 });
@@ -421,7 +440,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
+                    b.HasIndex("EmployeeId", "Date");
 
                     b.ToTable("WorkLogs");
                 });
@@ -475,6 +494,17 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.ActiveShift", b =>
+                {
+                    b.HasOne("SkillPledgeVFBJ1.Models.Employee", "Employee")
+                        .WithOne("ActiveShift")
+                        .HasForeignKey("SkillPledgeVFBJ1.Models.ActiveShift", "EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.Employee", b =>
@@ -533,6 +563,8 @@ namespace SkillPledgeVFBJ1.Data.Migrations
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.Employee", b =>
                 {
+                    b.Navigation("ActiveShift");
+
                     b.Navigation("LeaveRequests");
 
                     b.Navigation("WorkLogs");

@@ -1,4 +1,3 @@
-using System.Data;
 using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
@@ -8,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
+using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
 
 namespace SkillPledgeVFBJ1.Controllers;
@@ -16,10 +16,14 @@ namespace SkillPledgeVFBJ1.Controllers;
 public class EmployeesController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager,
-    RoleManager<IdentityRole> roleManager) : Controller
+    IEmployeeService employeeService) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? search, int? departmentId, string sort = "name")
+    public async Task<IActionResult> Index(
+        string? search,
+        int? departmentId,
+        string sort = "name",
+        int page = 1)
     {
         if (!User.IsInRole("Manager"))
         {
@@ -46,57 +50,18 @@ public class EmployeesController(
             .OrderBy(department => department.Name)
             .ToListAsync();
 
-        IQueryable<Employee> employeeQuery = context.Employees
-            .AsNoTracking()
-            .Where(employee => employee.DepartmentId == manager.DepartmentId)
-            .Include(employee => employee.Department)
-            .Include(employee => employee.WorkLogs)
-            .Include(employee => employee.LeaveRequests)
-                .ThenInclude(request => request.LeaveType);
-
-        var searchTerm = search?.Trim();
-        if (!string.IsNullOrEmpty(searchTerm))
-        {
-            employeeQuery = employeeQuery.Where(profile =>
-                profile.FirstName.Contains(searchTerm) ||
-                profile.LastName.Contains(searchTerm) ||
-                profile.OIB.Contains(searchTerm));
-        }
-
-        var employees = await employeeQuery.ToListAsync();
-        var selectedSort = sort?.ToLowerInvariant() switch
-        {
-            "vacation" => "vacation",
-            "overtime" => "overtime",
-            _ => "name"
-        };
-        employees = selectedSort switch
-        {
-            "vacation" => employees
-                .OrderBy(employee => employee.CalculateRemainingVacationDays())
-                .ThenBy(employee => employee.LastName)
-                .ThenBy(employee => employee.FirstName)
-                .ToList(),
-            "overtime" => employees
-                .OrderByDescending(employee => employee.CalculateTotalOvertimeHours())
-                .ThenBy(employee => employee.LastName)
-                .ThenBy(employee => employee.FirstName)
-                .ToList(),
-            _ => employees
-                .OrderBy(employee => employee.LastName)
-                .ThenBy(employee => employee.FirstName)
-                .ToList()
-        };
+        var directory = await employeeService.GetDirectoryAsync(
+            manager.DepartmentId,
+            search,
+            sort,
+            page);
 
         ViewData["Search"] = search;
         ViewData["DepartmentId"] = manager.DepartmentId;
-        ViewData["Sort"] = selectedSort;
+        ViewData["Sort"] = directory.Sort;
         ViewData["Departments"] = departments;
-        ViewData["ManagerUserIds"] = (await userManager.GetUsersInRoleAsync("Manager"))
-            .Select(user => user.Id)
-            .ToHashSet();
 
-        return View(employees);
+        return View(directory);
     }
 
     [HttpGet]
@@ -135,77 +100,28 @@ public class EmployeesController(
             return View(model);
         }
 
-        var email = model.Email.Trim();
-        if (await userManager.FindByEmailAsync(email) is not null)
+        var result = await employeeService.ProvisionAsync(model, manager.DepartmentId);
+        if (result.Status == EmployeeProvisioningStatus.EmailAlreadyExists)
         {
             ModelState.AddModelError(nameof(model.Email), "An account with this email already exists.");
-            return View(model);
         }
-
-        if (await context.Employees.AnyAsync(employee => employee.OIB == model.OIB))
+        else if (result.Status == EmployeeProvisioningStatus.OibAlreadyExists)
         {
             ModelState.AddModelError(nameof(model.OIB), "An employee with this OIB already exists.");
-            return View(model);
         }
-
-        await using var transaction = await context.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable);
-
-        if (!await roleManager.RoleExistsAsync("Employee"))
+        else if (result.Status == EmployeeProvisioningStatus.IdentityOperationFailed)
         {
-            var createRoleResult = await roleManager.CreateAsync(new IdentityRole("Employee"));
-            if (!createRoleResult.Succeeded)
+            foreach (var error in result.Errors ?? [])
             {
-                await transaction.RollbackAsync();
-                AddIdentityErrors(createRoleResult);
-                return View(model);
+                ModelState.AddModelError(string.Empty, error);
             }
         }
-
-        var user = new IdentityUser
+        else if (result.ProvisionedEmployee is not null)
         {
-            UserName = email,
-            Email = email,
-            EmailConfirmed = false
-        };
-        var createUserResult = await userManager.CreateAsync(user);
-        if (!createUserResult.Succeeded)
-        {
-            await transaction.RollbackAsync();
-            AddIdentityErrors(createUserResult);
-            return View(model);
+            return View("Provisioned", result.ProvisionedEmployee);
         }
 
-        var addRoleResult = await userManager.AddToRoleAsync(user, "Employee");
-        if (!addRoleResult.Succeeded)
-        {
-            await transaction.RollbackAsync();
-            AddIdentityErrors(addRoleResult);
-            return View(model);
-        }
-
-        context.Employees.Add(new Employee
-        {
-            UserId = user.Id,
-            FirstName = model.FirstName.Trim(),
-            LastName = model.LastName.Trim(),
-            OIB = model.OIB,
-            DepartmentId = manager.DepartmentId,
-            TotalVacationDays = model.TotalVacationDays
-        });
-
-        await context.SaveChangesAsync();
-
-        var confirmationToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
-        var setupUrl =
-            $"/Identity/Account/SetPassword?email={Uri.EscapeDataString(email)}&code={Uri.EscapeDataString(confirmationToken)}";
-
-        await transaction.CommitAsync();
-        return View("Provisioned", new EmployeeProvisionedViewModel
-        {
-            Email = email,
-            SetupUrl = setupUrl
-        });
+        return View(model);
     }
 
     [HttpGet]
@@ -222,6 +138,10 @@ public class EmployeesController(
         var today = DateOnly.FromDateTime(reportDate);
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var nextMonthStart = monthStart.AddMonths(1);
+        var yearStart = new DateOnly(today.Year, 1, 1);
+        var yearEnd = today.Year == 9999
+            ? DateOnly.MaxValue
+            : new DateOnly(today.Year, 12, 31);
 
         var employees = await context.Employees
             .AsNoTracking()
@@ -233,7 +153,11 @@ public class EmployeesController(
                     workLog.Date >= monthStart &&
                     workLog.Date < nextMonthStart))
             .Include(employee => employee.LeaveRequests
-                .Where(request => request.Status == LeaveStatus.Approved))
+                .Where(request =>
+                    request.Status == LeaveStatus.Approved &&
+                    request.LeaveType.DeductsFromVacation &&
+                    request.StartDate <= yearEnd &&
+                    request.EndDate >= yearStart))
                 .ThenInclude(request => request.LeaveType)
             .OrderBy(employee => employee.LastName)
             .ThenBy(employee => employee.FirstName)
@@ -295,6 +219,7 @@ public class EmployeesController(
                 (isManager
                     ? item.DepartmentId == accessProfile.DepartmentId
                     : item.UserId == accessProfile.UserId))
+            .AsSplitQuery()
             .Include(item => item.Department)
             .Include(item => item.WorkLogs)
             .Include(item => item.LeaveRequests)
@@ -344,6 +269,10 @@ public class EmployeesController(
         var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
         var monthStart = new DateOnly(selectedYear, selectedMonth, 1);
         var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(selectedYear, selectedMonth) - 1);
+        var yearStart = new DateOnly(selectedYear, 1, 1);
+        var yearEnd = selectedYear == 9999
+            ? DateOnly.MaxValue
+            : new DateOnly(selectedYear, 12, 31);
 
         var accessProfile = profile.AccessProfile!;
         var isManager = User.IsInRole("Manager");
@@ -358,7 +287,14 @@ public class EmployeesController(
             .Include(item => item.Department)
             .Include(item => item.WorkLogs
                 .Where(workLog => workLog.Date >= monthStart && workLog.Date <= monthEnd))
-            .Include(item => item.LeaveRequests)
+            .Include(item => item.LeaveRequests
+                .Where(request =>
+                    request.Status == LeaveStatus.Approved &&
+                    ((request.LeaveType.DeductsFromVacation &&
+                      request.StartDate <= yearEnd &&
+                      request.EndDate >= yearStart) ||
+                     (request.StartDate <= monthEnd &&
+                      request.EndDate >= monthStart))))
                 .ThenInclude(request => request.LeaveType)
             .SingleOrDefaultAsync(item => item.Id == id);
         if (employee is null)
@@ -374,10 +310,6 @@ public class EmployeesController(
 
         var roles = await userManager.GetRolesAsync(employeeUser);
         var workLogHourBreakdowns = employee.CalculateWorkLogHourBreakdowns();
-        var yearStart = new DateOnly(selectedYear, 1, 1);
-        var yearEnd = selectedYear == 9999
-            ? DateOnly.MaxValue
-            : new DateOnly(selectedYear, 12, 31);
         var viewModel = new TimesheetViewModel
         {
             EmployeeFullName = $"{employee.FirstName} {employee.LastName}",
@@ -464,14 +396,6 @@ public class EmployeesController(
             .Where(department => department.Id == departmentId)
             .Select(department => department.Name)
             .SingleOrDefaultAsync();
-    }
-
-    private void AddIdentityErrors(IdentityResult result)
-    {
-        foreach (var error in result.Errors)
-        {
-            ModelState.AddModelError(string.Empty, error.Description);
-        }
     }
 
     private static string EscapeCsvField(string value)
