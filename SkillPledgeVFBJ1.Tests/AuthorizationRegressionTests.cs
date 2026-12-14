@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SkillPledgeVFBJ1.Controllers;
 using SkillPledgeVFBJ1.Areas.Identity.Pages.Account;
 using SkillPledgeVFBJ1.Data;
@@ -249,6 +250,41 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
+    public async Task Employee_dashboard_uses_server_config_and_profile_name_for_seasonal_greeting()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var availability = new SeasonalThemeAvailability(
+            Options.Create(new SeasonalThemeOptions()),
+            new FixedTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero)));
+        var controller = fixture.CreateDashboardController(fixture.EmployeeUser, availability);
+
+        var result = Assert.IsType<ViewResult>(await controller.Index());
+        var model = Assert.IsType<DashboardViewModel>(result.Model);
+
+        Assert.Equal("Season's greetings, Sample.", model.SeasonalGreeting);
+        Assert.Equal("Here's your December overview.", model.SeasonalSupportingText);
+    }
+
+    [Fact]
+    public async Task Employee_dashboard_omits_seasonal_greeting_outside_configured_window()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var localNoon = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Unspecified);
+        var availability = new SeasonalThemeAvailability(
+            Options.Create(new SeasonalThemeOptions()),
+            new FixedTimeProvider(new DateTimeOffset(
+                localNoon,
+                TimeZoneInfo.Local.GetUtcOffset(localNoon))));
+        var controller = fixture.CreateDashboardController(fixture.EmployeeUser, availability);
+
+        var result = Assert.IsType<ViewResult>(await controller.Index());
+        var model = Assert.IsType<DashboardViewModel>(result.Model);
+
+        Assert.Null(model.SeasonalGreeting);
+        Assert.Null(model.SeasonalSupportingText);
+    }
+
+    [Fact]
     public async Task User_without_employee_profile_cannot_open_employee_dashboard()
     {
         await using var fixture = await AuthFixture.CreateAsync();
@@ -447,7 +483,9 @@ public class AuthorizationRegressionTests
             return controller;
         }
 
-        public DashboardController CreateDashboardController(IdentityUser user)
+        public DashboardController CreateDashboardController(
+            IdentityUser user,
+            SeasonalThemeAvailability? seasonalThemeAvailability = null)
         {
             var controller = new DashboardController(
                 Context,
@@ -455,7 +493,10 @@ public class AuthorizationRegressionTests
                 _scope.ServiceProvider.GetRequiredService<IWorkLogService>(),
                 _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>(),
                 _scope.ServiceProvider.GetRequiredService<IDashboardPreferenceService>(),
-                TimeProvider.System);
+                TimeProvider.System,
+                seasonalThemeAvailability ?? new SeasonalThemeAvailability(
+                    Options.Create(new SeasonalThemeOptions()),
+                    TimeProvider.System));
             ConfigureController(controller, user, "Dashboard");
             return controller;
         }
@@ -607,5 +648,10 @@ public class AuthorizationRegressionTests
         public void SaveTempData(HttpContext context, IDictionary<string, object> values)
         {
         }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

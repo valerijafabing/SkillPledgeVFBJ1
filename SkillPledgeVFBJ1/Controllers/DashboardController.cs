@@ -15,7 +15,8 @@ public class DashboardController(
     IWorkLogService workLogService,
     IDashboardQueryService dashboardQueryService,
     IDashboardPreferenceService dashboardPreferenceService,
-    TimeProvider timeProvider) : Controller
+    TimeProvider timeProvider,
+    SeasonalThemeAvailability seasonalThemeAvailability) : Controller
 {
     private const string ClockMessageKey = "ClockMessage";
     private const string ClockMessageIsErrorKey = "ClockMessageIsError";
@@ -38,6 +39,14 @@ public class DashboardController(
         model.WidgetPreferences = (await dashboardPreferenceService.GetPreferencesAsync(
             profile.UserId,
             isManager: false)).Widgets;
+        var seasonalThemeAvailable = seasonalThemeAvailability.IsAvailableNow;
+        ViewData["SeasonalThemeAvailable"] = seasonalThemeAvailable;
+        if (seasonalThemeAvailable)
+        {
+            model.SeasonalGreeting = $"Season's greetings, {model.Employee.FirstName}.";
+            model.SeasonalSupportingText = "Here's your December overview.";
+        }
+
         model.ClockMessage = TempData[ClockMessageKey] as string;
         model.ClockMessageIsError = TempData[ClockMessageIsErrorKey] as bool? ?? false;
         return View(model);

@@ -1,4 +1,55 @@
 (() => {
+    const root = document.documentElement;
+    const seasonalThemeAvailable = root.dataset.seasonalThemeAvailable === "true";
+    const seasonalThemeToggle = document.querySelector("[data-seasonal-theme-toggle]");
+    const seasonalThemeState = document.querySelector("[data-seasonal-theme-state]");
+    const seasonalThemePreferenceKey = "skillpledge-seasonal-theme";
+    let preferenceStorage = null;
+    let seasonalThemeEnabled = false;
+
+    try {
+        preferenceStorage = window.localStorage;
+        seasonalThemeEnabled = seasonalThemeAvailable &&
+            preferenceStorage.getItem(seasonalThemePreferenceKey) === "enabled";
+    } catch {
+        preferenceStorage = null;
+    }
+
+    const applySeasonalTheme = (enabled, persistPreference = false) => {
+        seasonalThemeEnabled = seasonalThemeAvailable && enabled;
+        if (seasonalThemeEnabled) {
+            root.dataset.theme = "seasonal";
+        } else {
+            delete root.dataset.theme;
+        }
+
+        if (seasonalThemeToggle) {
+            seasonalThemeToggle.setAttribute("aria-pressed", String(seasonalThemeEnabled));
+            seasonalThemeToggle.setAttribute(
+                "aria-label",
+                `Seasonal theme, currently ${seasonalThemeEnabled ? "on" : "off"}`);
+            if (seasonalThemeState) {
+                seasonalThemeState.textContent = seasonalThemeEnabled ? "On" : "Off";
+            }
+            seasonalThemeToggle.disabled = false;
+        }
+
+        if (persistPreference && preferenceStorage) {
+            try {
+                preferenceStorage.setItem(
+                    seasonalThemePreferenceKey,
+                    seasonalThemeEnabled ? "enabled" : "disabled");
+            } catch {
+                preferenceStorage = null;
+            }
+        }
+    };
+
+    applySeasonalTheme(seasonalThemeEnabled);
+    seasonalThemeToggle?.addEventListener("click", () => {
+        applySeasonalTheme(!seasonalThemeEnabled, true);
+    });
+
     document.addEventListener("click", (event) => {
         if (!(event.target instanceof Element)) {
             return;

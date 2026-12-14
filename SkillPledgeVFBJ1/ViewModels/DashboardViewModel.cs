@@ -52,6 +52,10 @@ public class DashboardViewModel
 
     public string Greeting { get; init; } = "Hello";
 
+    public string? SeasonalGreeting { get; set; }
+
+    public string? SeasonalSupportingText { get; set; }
+
     public DateTime? ClockInStartedAt { get; init; }
 
     public long? ClockInStartedAtUnixMilliseconds { get; init; }
