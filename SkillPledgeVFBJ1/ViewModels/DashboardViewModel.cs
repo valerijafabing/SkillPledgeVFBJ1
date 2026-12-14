@@ -56,13 +56,7 @@ public class DashboardViewModel
 
     public string? SeasonalSupportingText { get; set; }
 
-    public DateTime? ClockInStartedAt { get; init; }
-
-    public long? ClockInStartedAtUnixMilliseconds { get; init; }
-
-    public string? ClockMessage { get; set; }
-
-    public bool ClockMessageIsError { get; set; }
+    public ShiftClockViewModel ShiftClock { get; init; } = new();
 
     public bool IsWidgetVisible(string key) =>
         WidgetPreferences.FirstOrDefault(widget => widget.Key == key)?.IsVisible ?? true;

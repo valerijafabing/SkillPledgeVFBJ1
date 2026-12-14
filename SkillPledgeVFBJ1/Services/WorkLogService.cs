@@ -204,23 +204,37 @@ public sealed class WorkLogService(
         }
 
         var nowUtc = timeProvider.GetUtcNow();
-        var startedLocal = activeShift.StartedAtUtc.LocalDateTime;
-        var endedLocal = nowUtc.LocalDateTime;
-        var shiftDate = DateOnly.FromDateTime(startedLocal);
-        if (shiftDate != DateOnly.FromDateTime(endedLocal))
+        var startedLocal = TimeZoneInfo.ConvertTime(
+            activeShift.StartedAtUtc,
+            timeProvider.LocalTimeZone);
+        var endedLocal = TimeZoneInfo.ConvertTime(nowUtc, timeProvider.LocalTimeZone);
+        var shiftDate = DateOnly.FromDateTime(startedLocal.DateTime);
+        if (shiftDate != DateOnly.FromDateTime(endedLocal.DateTime))
         {
             return ClockOutResult.DifferentLocalDay;
         }
 
-        var startTime = TimeOnly.FromDateTime(startedLocal);
-        var endTime = new TimeOnly(endedLocal.Hour, endedLocal.Minute);
-        var duration = endTime.ToTimeSpan() - startTime.ToTimeSpan();
-        if (duration < TimeSpan.FromMinutes(1))
+        var elapsed = nowUtc - activeShift.StartedAtUtc;
+        if (elapsed < TimeSpan.FromMinutes(1))
         {
             return ClockOutResult.TooShort;
         }
 
-        if (breakDurationMinutes > duration.TotalMinutes)
+        var startTime = TimeOnly.FromDateTime(startedLocal.DateTime);
+        var endTime = TimeOnly.FromDateTime(endedLocal.DateTime);
+        if (endTime <= startTime)
+        {
+            return ClockOutResult.InvalidLocalTimeRange;
+        }
+
+        var recordedDuration = endTime - startTime;
+        if (recordedDuration != elapsed)
+        {
+            return ClockOutResult.InvalidLocalTimeRange;
+        }
+
+        if (breakDurationMinutes > elapsed.TotalMinutes ||
+            breakDurationMinutes > recordedDuration.TotalMinutes)
         {
             return ClockOutResult.BreakExceedsDuration;
         }

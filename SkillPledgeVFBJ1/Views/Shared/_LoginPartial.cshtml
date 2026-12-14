@@ -1,23 +1,39 @@
 ﻿@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using SkillPledgeVFBJ1.Data
+@using SkillPledgeVFBJ1.Helpers
 @inject SignInManager<IdentityUser> SignInManager
+@inject UserManager<IdentityUser> UserManager
+@inject ApplicationDbContext ApplicationDbContext
 @{
     var isLoginPage = ViewContext.RouteData.Values["page"]?.ToString() == "/Account/Login";
     var accountName = User.Identity?.Name ?? "Account";
-    var avatarInitials = new string(
-        accountName.Where(char.IsLetterOrDigit)
-            .Take(2)
-            .Select(char.ToUpperInvariant)
-            .ToArray());
-    if (string.IsNullOrEmpty(avatarInitials))
-    {
-        avatarInitials = "SP";
-    }
+    var userId = SignInManager.IsSignedIn(User) ? UserManager.GetUserId(User) : null;
+    var profileName = userId is null
+        ? null
+        : await ApplicationDbContext.Employees
+            .AsNoTracking()
+            .Where(employee => employee.UserId == userId)
+            .Select(employee => new { employee.FirstName, employee.LastName })
+            .SingleOrDefaultAsync();
+    var avatarInitials = profileName is null
+        ? null
+        : EmployeeNameFormatter.GetInitials(profileName.FirstName, profileName.LastName);
 }
 
 @if (SignInManager.IsSignedIn(User))
 {
     <div class="wp-account-actions">
-        <span class="wp-avatar" aria-hidden="true">@avatarInitials</span>
+        @if (avatarInitials is not null)
+        {
+            <span class="wp-avatar" aria-label="Your initials: @avatarInitials">@avatarInitials</span>
+        }
+        else
+        {
+            <span class="wp-avatar wp-avatar-generic" role="img" aria-label="Generic profile avatar">
+                <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-people"></use></svg>
+            </span>
+        }
         <span class="wp-account-label">@accountName</span>
         <form class="wp-logout-form" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })" method="post">
             <button type="submit" class="wp-logout-button">

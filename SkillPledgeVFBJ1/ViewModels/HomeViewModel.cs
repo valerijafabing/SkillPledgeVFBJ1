@@ -12,6 +12,8 @@ public class ManagerDashboardViewModel
 
     public string ManagerAvatarInitials { get; init; } = string.Empty;
 
+    public ShiftClockViewModel ShiftClock { get; init; } = new();
+
     public string DepartmentName { get; init; } = string.Empty;
 
     public DateOnly CurrentDate { get; init; }

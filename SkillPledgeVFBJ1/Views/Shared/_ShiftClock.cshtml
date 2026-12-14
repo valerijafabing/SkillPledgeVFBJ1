@@ -1,0 +1,58 @@
+@model SkillPledgeVFBJ1.ViewModels.ShiftClockViewModel
+
+<section class="card wp-shift-card wp-dashboard-shift wp-dashboard-widget @(Model.IsVisible ? string.Empty : "d-none") @(Model.IsActive ? "is-active" : string.Empty) mb-4"
+         style="order:@Model.SortOrder"
+         aria-labelledby="shift-clock-heading">
+    <div class="card-body">
+        <div class="wp-shift-status">
+            <div class="wp-shift-copy">
+                <p class="wp-dashboard-kicker mb-1">Today</p>
+                <h2 class="h4 mb-2" id="shift-clock-heading">Current shift</h2>
+                @if (Model.Message is not null)
+                {
+                    <div class="wp-toast-stack">
+                        <div class="alert @(Model.MessageIsError ? "alert-danger" : "alert-success") wp-toast mb-3"
+                             role="@(Model.MessageIsError ? "alert" : "status")"
+                             data-toast>@Model.Message</div>
+                    </div>
+                }
+                @if (Model.IsActive)
+                {
+                    <span class="wp-shift-active-badge"><span aria-hidden="true"></span>Active</span>
+                    <p class="mb-1">Started at <strong>@Model.StartedAtLocal!.Value.ToString("HH:mm")</strong></p>
+                    <p class="text-muted mb-0">
+                        Elapsed time
+                        <strong id="elapsed-shift-time"
+                                data-started-at="@Model.StartedAtUnixMilliseconds">00:00:00</strong>
+                    </p>
+                }
+                else
+                {
+                    <p class="mb-1">Ready to begin? Current time <strong id="live-clock">--:--:--</strong></p>
+                    <p class="text-muted mb-0">Clock in when you're ready to start work.</p>
+                }
+            </div>
+            @if (Model.IsActive)
+            {
+                <form asp-controller="Dashboard" asp-action="ClockOut" method="post" class="wp-shift-form">
+                    <label for="BreakDurationMinutes" class="form-label">Break (minutes)</label>
+                    <input id="BreakDurationMinutes"
+                           name="BreakDurationMinutes"
+                           type="number"
+                           min="0"
+                           max="2147483647"
+                           step="1"
+                           value="0"
+                           class="form-control mb-2" />
+                    <button type="submit" class="btn btn-accent btn-lg">Clock out and save</button>
+                </form>
+            }
+            else
+            {
+                <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
+                    <button type="submit" class="btn btn-accent btn-lg">Clock in</button>
+                </form>
+            }
+        </div>
+    </div>
+</section>

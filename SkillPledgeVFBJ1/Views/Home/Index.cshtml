@@ -17,7 +17,7 @@
                     @Model.CurrentDate.ToString("dddd, MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))
                 </time>
                 <span class="wp-dashboard-avatar rounded-circle d-inline-flex align-items-center justify-content-center"
-                      aria-label="@Model.ManagerFirstName's avatar">
+                      aria-label="Your initials: @Model.ManagerAvatarInitials">
                     @Model.ManagerAvatarInitials
                 </span>
             </div>
@@ -29,6 +29,7 @@
     </header>
 
     <div class="wp-dashboard-widgets">
+        <partial name="_ShiftClock" model="Model.ShiftClock" />
     <section class="wp-stat-grid wp-manager-stat-grid mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("summary") ? string.Empty : "d-none")"
              style="order:@Model.GetWidgetOrder("summary")"
              aria-label="Department summary">

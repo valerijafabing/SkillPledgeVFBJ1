@@ -198,7 +198,9 @@ public class LeaveRequestsController(
                 {
                     Id = employee.Id,
                     Name = $"{employee.FirstName} {employee.LastName}",
-                    Initials = GetInitials(employee.FirstName, employee.LastName),
+                    Initials = EmployeeNameFormatter.GetInitials(
+                        employee.FirstName,
+                        employee.LastName),
                     CellsByDay = days
                         .Select(day => new
                         {
@@ -280,7 +282,7 @@ public class LeaveRequestsController(
                     EmployeeName = request.EmployeeName,
                     EmployeeFirstName = request.EmployeeFirstName,
                     EmployeeLastName = request.EmployeeLastName,
-                    EmployeeInitials = GetInitials(
+                    EmployeeInitials = EmployeeNameFormatter.GetInitials(
                         request.EmployeeFirstName,
                         request.EmployeeLastName),
                     StartDate = request.StartDate,
@@ -317,11 +319,6 @@ public class LeaveRequestsController(
             NextDate = nextDate
         });
     }
-
-    private static string GetInitials(string firstName, string lastName) =>
-        string.Concat(
-            firstName.FirstOrDefault(),
-            lastName.FirstOrDefault()).ToUpperInvariant();
 
     [HttpGet]
     public async Task<IActionResult> Create()

@@ -21,6 +21,7 @@ public sealed class DashboardPreferenceService(ApplicationDbContext context)
     private static readonly IReadOnlyList<WidgetDefinition> ManagerWidgets =
     [
         new("summary", "Department summary"),
+        new("shift", "Current shift"),
         new("pending-approvals", "Pending approvals"),
         new("department-overview", "Department overview"),
         new("team-coverage", "Team coverage and analytics"),

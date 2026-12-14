@@ -119,62 +119,7 @@
         </article>
     </section>
 
-    <section class="card wp-shift-card wp-dashboard-shift wp-dashboard-widget @(Model.IsWidgetVisible("shift") ? string.Empty : "d-none") @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4"
-             style="order:@Model.GetWidgetOrder("shift")"
-             aria-labelledby="shift-clock-heading">
-        <div class="card-body">
-            <div class="wp-shift-status">
-                <div class="wp-shift-copy">
-                    <p class="wp-dashboard-kicker mb-1">Today</p>
-                    <h2 class="h4 mb-2" id="shift-clock-heading">Current shift</h2>
-                    @if (Model.ClockMessage is not null)
-                    {
-                        <div class="wp-toast-stack">
-                            <div class="alert @(Model.ClockMessageIsError ? "alert-danger" : "alert-success") wp-toast mb-3"
-                                 role="@(Model.ClockMessageIsError ? "alert" : "status")"
-                                 data-toast>@Model.ClockMessage</div>
-                        </div>
-                    }
-                    @if (Model.ClockInStartedAt.HasValue)
-                    {
-                        <span class="wp-shift-active-badge"><span aria-hidden="true"></span>Active</span>
-                        <p class="mb-1">Started at <strong>@Model.ClockInStartedAt.Value.ToString("HH:mm")</strong></p>
-                        <p class="text-muted mb-0">
-                            Elapsed time
-                            <strong id="elapsed-shift-time"
-                                    data-started-at="@Model.ClockInStartedAtUnixMilliseconds">00:00:00</strong>
-                        </p>
-                    }
-                    else
-                    {
-                        <p class="mb-1">Ready to begin? Current time <strong id="live-clock">--:--:--</strong></p>
-                        <p class="text-muted mb-0">Clock in when you're ready to start work.</p>
-                    }
-                </div>
-                @if (Model.ClockInStartedAt.HasValue)
-                {
-                    <form asp-controller="Dashboard" asp-action="ClockOut" method="post" class="wp-shift-form">
-                        <label for="BreakDurationMinutes" class="form-label">Break (minutes)</label>
-                        <input id="BreakDurationMinutes"
-                               name="BreakDurationMinutes"
-                               type="number"
-                               min="0"
-                               max="2147483647"
-                               step="1"
-                               value="0"
-                               class="form-control mb-2" />
-                        <button type="submit" class="btn btn-accent btn-lg">Clock out and save</button>
-                    </form>
-                }
-                else
-                {
-                    <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
-                        <button type="submit" class="btn btn-accent btn-lg">Clock in</button>
-                    </form>
-                }
-            </div>
-        </div>
-    </section>
+    <partial name="_ShiftClock" model="Model.ShiftClock" />
 
     <nav class="wp-quick-actions wp-employee-quick-actions mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("quick-actions") ? string.Empty : "d-none")"
          style="order:@Model.GetWidgetOrder("quick-actions")"
@@ -398,35 +343,3 @@
     </section>
     </div>
 </div>
-
-@section Scripts {
-    <script>
-        (() => {
-            const liveClock = document.getElementById("live-clock");
-            const elapsedTimer = document.getElementById("elapsed-shift-time");
-
-            const updateClock = () => {
-                if (liveClock) {
-                    liveClock.textContent = new Date().toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        second: "2-digit",
-                        hour12: false
-                    });
-                }
-
-                if (elapsedTimer) {
-                    const startedAt = Number(elapsedTimer.dataset.startedAt);
-                    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-                    const hours = String(Math.floor(elapsedSeconds / 3600)).padStart(2, "0");
-                    const minutes = String(Math.floor((elapsedSeconds % 3600) / 60)).padStart(2, "0");
-                    const seconds = String(elapsedSeconds % 60).padStart(2, "0");
-                    elapsedTimer.textContent = `${hours}:${minutes}:${seconds}`;
-                }
-            };
-
-            updateClock();
-            window.setInterval(updateClock, 1000);
-        })();
-    </script>
-}

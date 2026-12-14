@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +14,8 @@ namespace SkillPledgeVFBJ1.Controllers;
 public class EmployeesController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager,
-    IEmployeeService employeeService) : Controller
+    IEmployeeService employeeService,
+    IPayrollCsvExportService payrollCsvExportService) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(
@@ -134,71 +133,10 @@ public class EmployeesController(
             return Forbid();
         }
 
-        var reportDate = DateTime.Today;
-        var today = DateOnly.FromDateTime(reportDate);
-        var monthStart = new DateOnly(today.Year, today.Month, 1);
-        var nextMonthStart = monthStart.AddMonths(1);
-        var yearStart = new DateOnly(today.Year, 1, 1);
-        var yearEnd = today.Year == 9999
-            ? DateOnly.MaxValue
-            : new DateOnly(today.Year, 12, 31);
-
-        var employees = await context.Employees
-            .AsNoTracking()
-            .Where(employee => employee.DepartmentId == manager.DepartmentId)
-            .AsSplitQuery()
-            .Include(employee => employee.Department)
-            .Include(employee => employee.WorkLogs
-                .Where(workLog =>
-                    workLog.Date >= monthStart &&
-                    workLog.Date < nextMonthStart))
-            .Include(employee => employee.LeaveRequests
-                .Where(request =>
-                    request.Status == LeaveStatus.Approved &&
-                    request.LeaveType.DeductsFromVacation &&
-                    request.StartDate <= yearEnd &&
-                    request.EndDate >= yearStart))
-                .ThenInclude(request => request.LeaveType)
-            .OrderBy(employee => employee.LastName)
-            .ThenBy(employee => employee.FirstName)
-            .ToListAsync();
-
-        var managerUserIds = (await userManager.GetUsersInRoleAsync("Manager"))
-            .Select(user => user.Id)
-            .ToHashSet();
-
-        var csv = new StringBuilder();
-        csv.AppendLine("OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays");
-
-        foreach (var employee in employees)
-        {
-            var overtimeHours = employee.CalculateTotalOvertimeHours(
-                monthStart,
-                nextMonthStart.AddDays(-1));
-            var fields = new[]
-            {
-                employee.OIB,
-                employee.FirstName,
-                employee.LastName,
-                employee.Department.Name,
-                managerUserIds.Contains(employee.UserId) ? "Manager" : "Employee",
-                employee.CalculateTotalWorkedHours().ToString("0.##", CultureInfo.InvariantCulture),
-                (employee.CalculateTotalWorkedHours() - overtimeHours)
-                    .ToString("0.##", CultureInfo.InvariantCulture),
-                overtimeHours.ToString("0.##", CultureInfo.InvariantCulture),
-                employee.TotalVacationDays.ToString(CultureInfo.InvariantCulture),
-                employee.CalculateRemainingVacationDays(reportDate.Year)
-                    .ToString(CultureInfo.InvariantCulture)
-            };
-            csv.AppendLine(string.Join(",", fields.Select(EscapeCsvField)));
-        }
-
-        var content = Encoding.UTF8.GetPreamble()
-            .Concat(Encoding.UTF8.GetBytes(csv.ToString()))
-            .ToArray();
-        var fileName = $"WorkPulse_Payroll_{reportDate:yyyy_MM}.csv";
-
-        return File(content, "text/csv", fileName);
+        var export = await payrollCsvExportService.CreateDepartmentExportAsync(
+            manager.DepartmentId,
+            HttpContext.RequestAborted);
+        return File(export.Content, "text/csv", export.FileName);
     }
 
     [HttpGet]
@@ -398,16 +336,4 @@ public class EmployeesController(
             .SingleOrDefaultAsync();
     }
 
-    private static string EscapeCsvField(string value)
-    {
-        if (!value.Contains(',') &&
-            !value.Contains('"') &&
-            !value.Contains('\r') &&
-            !value.Contains('\n'))
-        {
-            return value;
-        }
-
-        return $"\"{value.Replace("\"", "\"\"")}\"";
-    }
 }

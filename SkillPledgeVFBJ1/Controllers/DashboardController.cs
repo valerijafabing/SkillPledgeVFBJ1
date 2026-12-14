@@ -22,6 +22,7 @@ public class DashboardController(
     private const string ClockMessageIsErrorKey = "ClockMessageIsError";
 
     [HttpGet]
+    [Authorize(Roles = "Employee")]
     public async Task<IActionResult> Index()
     {
         var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
@@ -47,12 +48,16 @@ public class DashboardController(
             model.SeasonalSupportingText = "Here's your December overview.";
         }
 
-        model.ClockMessage = TempData[ClockMessageKey] as string;
-        model.ClockMessageIsError = TempData[ClockMessageIsErrorKey] as bool? ?? false;
+        model.ShiftClock.IsVisible = model.IsWidgetVisible("shift");
+        model.ShiftClock.SortOrder = model.GetWidgetOrder("shift");
+        model.ShiftClock.Message = TempData[ClockMessageKey] as string;
+        model.ShiftClock.MessageIsError =
+            TempData[ClockMessageIsErrorKey] as bool? ?? false;
         return View(model);
     }
 
     [HttpGet]
+    [Authorize(Roles = "Employee")]
     public async Task<IActionResult> YourYear(int? year)
     {
         var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
@@ -90,7 +95,7 @@ public class DashboardController(
                 ? "Your shift has started."
                 : "You are already clocked in.",
             isError: result != ClockInResult.Started);
-        return RedirectToAction(nameof(Index));
+        return RedirectToDashboard();
     }
 
     [HttpPost]
@@ -113,7 +118,7 @@ public class DashboardController(
                         .Select(error => error.ErrorMessage)
                         .Where(message => !string.IsNullOrWhiteSpace(message))),
                 isError: true);
-            return RedirectToAction(nameof(Index));
+            return RedirectToDashboard();
         }
 
         var result = await workLogService.ClockOutAsync(
@@ -127,6 +132,8 @@ public class DashboardController(
                 "This shift started on a different day. Overnight shifts cannot be saved; the active clock-in has been kept.",
             ClockOutResult.TooShort =>
                 "A shift must be at least one minute long. Your active clock-in has been kept.",
+            ClockOutResult.InvalidLocalTimeRange =>
+                "This shift cannot be represented as a single local-time work log. Your active clock-in has been kept.",
             ClockOutResult.BreakExceedsDuration =>
                 "Break duration cannot exceed the recorded shift duration. Your active clock-in has been kept.",
             ClockOutResult.OverlapsExistingWorkLog =>
@@ -134,8 +141,13 @@ public class DashboardController(
             _ => "The shift could not be saved. Please try again; your active clock-in has been kept."
         };
         SetClockMessage(message, isError: result != ClockOutResult.Saved);
-        return RedirectToAction(nameof(Index));
+        return RedirectToDashboard();
     }
+
+    private IActionResult RedirectToDashboard() =>
+        User.IsInRole("Manager")
+            ? RedirectToAction("Index", "Home")
+            : RedirectToAction(nameof(Index));
 
     private void SetClockMessage(string message, bool isError)
     {
