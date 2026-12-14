@@ -16,13 +16,36 @@
 
     document.addEventListener("submit", (event) => {
         const form = event.target;
-        if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) {
+        if (!(form instanceof HTMLFormElement)) {
             return;
         }
 
-        if (!window.confirm(form.dataset.confirm)) {
+        if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
             event.preventDefault();
+            return;
         }
+
+        if (event.defaultPrevented) {
+            return;
+        }
+
+        const submitButton = event.submitter instanceof HTMLButtonElement
+            ? event.submitter
+            : form.querySelector("button[type='submit'], button:not([type]), input[type='submit']");
+        if (submitButton) {
+            submitButton.disabled = true;
+            submitButton.setAttribute("aria-busy", "true");
+            if (submitButton instanceof HTMLButtonElement) {
+                submitButton.textContent = submitButton.dataset.loadingLabel || "Submitting…";
+                submitButton.insertAdjacentHTML(
+                    "beforeend",
+                    '<span class="spinner-border spinner-border-sm ms-2" aria-hidden="true"></span>');
+            } else {
+                submitButton.value = submitButton.dataset.loadingLabel || "Submitting…";
+            }
+        }
+
+        form.setAttribute("aria-busy", "true");
     });
 
     const sidebar = document.getElementById("wp-sidebar");

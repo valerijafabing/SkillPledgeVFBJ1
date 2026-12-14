@@ -1,6 +1,8 @@
 @model YourYearViewModel
 @{
     ViewData["Title"] = "Your year at SkillPledge";
+    ViewData["BackUrl"] = Url.Action("Index", "Dashboard");
+    ViewData["BackLabel"] = "Dashboard";
 }
 
 <div class="wp-page-header d-flex justify-content-between align-items-start gap-3">
@@ -13,7 +15,7 @@
     </a>
 </div>
 
-<form asp-action="YourYear" method="get" class="wp-form-panel mb-4">
+<form asp-action="YourYear" method="get" class="wp-form-panel mb-4" data-submit-feedback>
     <label for="year" class="form-label">Calendar year</label>
     <div class="d-flex gap-2">
         <select id="year" name="year" class="form-select">

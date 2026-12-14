@@ -9,57 +9,73 @@
     var workspaceLabel = isManager ? "Manager workspace" : "Employee workspace";
     var homeController = isManager ? "Home" : isEmployee ? "Dashboard" : "Home";
     var homeUrl = Url.Action("Index", homeController) ?? "/";
-    var currentPath = Context.Request.Path + Context.Request.QueryString;
-    var backUrl = string.Empty;
-    var backLabel = "Dashboard";
+    var backUrl = ViewData["BackUrl"] as string;
+    var backLabel = ViewData["BackLabel"] as string ?? "Dashboard";
     var isLandingPage =
         (currentController == "Home" && currentAction == "Index") ||
         (currentController == "Dashboard" && currentAction == "Index");
 
-    if (currentArea == "Identity")
+    if (!Url.IsLocalUrl(backUrl))
     {
-        backUrl = homeUrl;
-        backLabel = isAuthenticated ? "Dashboard" : "Home";
-    }
-    else if (currentController == "Employees")
-    {
-        backUrl = currentAction == "Index" ? homeUrl : Url.Action("Index", "Employees") ?? homeUrl;
-        backLabel = currentAction == "Index" ? "Dashboard" : "Employees";
-    }
-    else if (currentController == "WorkLogs")
-    {
-        backUrl = isManager ? Url.Action("Index", "Employees") ?? homeUrl : homeUrl;
-        backLabel = isManager ? "Employees" : "Dashboard";
-    }
-    else if (currentController == "LeaveRequests")
-    {
-        backUrl = currentAction == "Create"
-            ? Url.Action("Index", "LeaveRequests") ?? homeUrl
-            : currentAction == "LeaveCalendar"
-                ? Url.Action("Index", "Home") ?? homeUrl
+        if (currentArea == "Identity")
+        {
+            backUrl = homeUrl;
+            backLabel = isAuthenticated ? "Dashboard" : "Home";
+        }
+        else if (currentController == "Employees")
+        {
+            backUrl = currentAction == "Index"
+                ? homeUrl
+                : Url.Action("Index", "Employees") ?? homeUrl;
+            backLabel = currentAction == "Index" ? "Dashboard" : "Employees";
+            if (string.Equals(currentAction, "Timesheet", StringComparison.OrdinalIgnoreCase) &&
+                Context.Request.RouteValues.TryGetValue("id", out var employeeId))
+            {
+                backUrl = Url.Action("Details", "Employees", new { id = employeeId })
+                    ?? Url.Action("Index", "Employees")
+                    ?? homeUrl;
+            }
+        }
+        else if (currentController == "WorkLogs")
+        {
+            backUrl = isManager
+                ? Url.Action("Index", "Employees") ?? homeUrl
                 : homeUrl;
-        backLabel = currentAction == "Create"
-            ? "Leave requests"
-            : currentAction == "LeaveCalendar"
-                ? "Dashboard"
-                : "Dashboard";
-    }
-    else
-    {
-        backUrl = homeUrl;
-    }
-
-    var referer = Context.Request.Headers["Referer"].ToString();
-    if (Uri.TryCreate(referer, UriKind.Absolute, out var refererUri) &&
-        refererUri.Host.Equals(Context.Request.Host.Host, StringComparison.OrdinalIgnoreCase) &&
-        (!Context.Request.Host.Port.HasValue || refererUri.Port == Context.Request.Host.Port.Value) &&
-        Url.IsLocalUrl(refererUri.PathAndQuery) &&
-        !string.Equals(refererUri.PathAndQuery, currentPath, StringComparison.OrdinalIgnoreCase))
-    {
-        backUrl = refererUri.PathAndQuery;
+            backLabel = isManager ? "Employees" : "Dashboard";
+        }
+        else if (currentController == "LeaveRequests")
+        {
+            backUrl = currentAction == "Create"
+                ? Url.Action("Index", "LeaveRequests") ?? homeUrl
+                : currentAction == "LeaveCalendar"
+                    ? homeUrl
+                    : homeUrl;
+            backLabel = currentAction == "Create" ? "Leave requests" : "Dashboard";
+        }
+        else
+        {
+            backUrl = homeUrl;
+            backLabel = isAuthenticated ? "Dashboard" : "Home";
+        }
     }
 
     var showBackLink = !isLandingPage && !string.IsNullOrEmpty(backUrl);
+    var notices = new List<(string Message, bool IsError)>();
+    foreach (var key in new[] { "StatusMessage", "Message" })
+    {
+        if (TempData[key] is string successMessage && !string.IsNullOrWhiteSpace(successMessage))
+        {
+            notices.Add((successMessage, false));
+        }
+    }
+    foreach (var key in new[] { "ErrorMessage", "Error" })
+    {
+        if (TempData[key] is string errorMessage && !string.IsNullOrWhiteSpace(errorMessage))
+        {
+            notices.Add((errorMessage, true));
+        }
+    }
+
     string NavClass(string controller, params string[] actions)
     {
         return currentController == controller &&
@@ -294,18 +310,21 @@
             </header>
 
             <main class="wp-content" id="main-content" role="main">
-                @if (TempData["Message"] is string message)
+                @if (notices.Count > 0)
                 {
-                    <div class="alert alert-success alert-dismissible fade show" role="status">
-                        @message
-                        <button type="button" class="btn-close" data-dismiss-alert aria-label="Close"></button>
-                    </div>
-                }
-                @if (TempData["Error"] is string error)
-                {
-                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                        @error
-                        <button type="button" class="btn-close" data-dismiss-alert aria-label="Close"></button>
+                    <div class="wp-toast-stack" aria-live="polite" aria-relevant="additions">
+                        @foreach (var notice in notices)
+                        {
+                            <div class="alert @(notice.IsError ? "alert-danger" : "alert-success") alert-dismissible fade show wp-toast"
+                                 role="@(notice.IsError ? "alert" : "status")"
+                                 data-toast>
+                                @notice.Message
+                                <button type="button"
+                                        class="btn-close"
+                                        data-dismiss-alert
+                                        aria-label="Dismiss notification"></button>
+                            </div>
+                        }
                     </div>
                 }
                 @RenderBody()

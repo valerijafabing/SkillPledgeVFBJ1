@@ -74,9 +74,9 @@
         </div>
         @if (Model.PendingLeaveApprovals.Count == 0)
         {
-            <div class="wp-empty-state">
-                <p class="text-muted mb-0">You're all caught up. There are no pending leave requests.</p>
-            </div>
+            ViewData["EmptyStateTitle"] = "You're all caught up.";
+            ViewData["EmptyStateMessage"] = "There are no pending leave requests.";
+            <partial name="_EmptyState" />
         }
         else
         {
@@ -125,14 +125,14 @@
                                   asp-action="Approve"
                                   asp-route-id="@approval.Id"
                                   method="post"
-                                  onsubmit="return confirm('Approve this leave request?');">
+                                  data-confirm="Approve this leave request?">
                                 <button type="submit" class="btn btn-accent">Approve request</button>
                             </form>
                             <form asp-controller="LeaveRequests"
                                   asp-action="Reject"
                                   method="post"
                                   class="wp-reject-form"
-                                  onsubmit="return confirm('Reject this leave request?');">
+                                  data-confirm="Reject this leave request?">
                                 <input type="hidden" name="Id" value="@approval.Id" />
                                 <label class="visually-hidden" for="rejection-reason-@approval.Id">Rejection reason</label>
                                 <input id="rejection-reason-@approval.Id"
@@ -251,9 +251,9 @@
                 </div>
                 @if (Model.UpcomingAbsences.Count == 0)
                 {
-                    <div class="wp-empty-state">
-                        <p class="text-muted mb-0">No approved absences today or in the next 14 days.</p>
-                    </div>
+                    ViewData["EmptyStateTitle"] = "Your calendar is looking clear.";
+                    ViewData["EmptyStateMessage"] = "No approved absences today or in the next 14 days.";
+                    <partial name="_EmptyState" />
                 }
                 else
                 {

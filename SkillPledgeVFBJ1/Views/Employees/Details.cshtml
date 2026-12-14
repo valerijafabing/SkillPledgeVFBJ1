@@ -1,11 +1,12 @@
 @model SkillPledgeVFBJ1.Models.Employee
 @{
     ViewData["Title"] = $"{Model.FirstName} {Model.LastName}";
+    ViewData["BackUrl"] = Url.Action("Index", "Employees");
+    ViewData["BackLabel"] = "Employees";
     var workLogHourBreakdowns = Model.CalculateWorkLogHourBreakdowns();
     var isManager = ViewData["IsManager"] as bool? == true;
 }
 
-<p class="wp-back-link"><a asp-action="Index">&larr; Back to employees</a></p>
 <div class="wp-page-header d-flex justify-content-between align-items-start mb-4">
     <div>
         <h1>@Model.FirstName @Model.LastName</h1>
@@ -41,7 +42,9 @@
     <p><strong>Total logged hours:</strong> @Model.CalculateTotalWorkedHours().ToString("0.##")</p>
     @if (Model.WorkLogs.Count == 0)
     {
-        <p class="text-muted">No work logs yet.</p>
+        ViewData["EmptyStateTitle"] = "No working hours recorded yet.";
+        ViewData["EmptyStateMessage"] = "No work logs have been recorded for this employee.";
+        <partial name="_EmptyState" />
     }
     else
     {
@@ -94,7 +97,9 @@
     </div>
     @if (Model.LeaveRequests.Count == 0)
     {
-        <p class="text-muted">No leave requests yet.</p>
+        ViewData["EmptyStateTitle"] = "Nothing planned yet.";
+        ViewData["EmptyStateMessage"] = "No leave requests have been recorded for this employee.";
+        <partial name="_EmptyState" />
     }
     else
     {

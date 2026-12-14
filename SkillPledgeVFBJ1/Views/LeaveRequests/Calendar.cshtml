@@ -1,77 +1,194 @@
 @model LeaveCalendarViewModel
 @{
-    ViewData["Title"] = "Team Calendar";
+    ViewData["Title"] = "Team calendar";
+    ViewData["BackLabel"] = "Manager dashboard";
+    ViewData["BackUrl"] = Url.Action("Index", "Home");
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-    <h1 class="mb-0">Department leave calendar</h1>
-    <div class="d-flex align-items-center gap-2">
-        @if (Model.HasPreviousMonth)
+<header class="wp-page-header wp-calendar-page-header">
+    <div>
+        <p class="wp-dashboard-kicker">Department planning</p>
+        <h1>Team calendar</h1>
+        <p class="text-muted mb-0">@Model.PeriodLabel · @Model.Departments.FirstOrDefault()?.Name</p>
+    </div>
+    <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary wp-return-button">
+        <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-back"></use></svg>
+        <span>Return to dashboard</span>
+    </a>
+</header>
+
+<div class="wp-calendar-toolbar">
+    <nav class="wp-calendar-views" aria-label="Calendar view">
+        @foreach (var calendarView in new[] { ("month", "Month"), ("week", "Week"), ("list", "List") })
+        {
+            <a asp-action="LeaveCalendar"
+               asp-route-year="@Model.SelectedDate.Year"
+               asp-route-month="@Model.SelectedDate.Month"
+               asp-route-selectedDate="@Model.SelectedDate.ToString("yyyy-MM-dd")"
+               asp-route-departmentId="@Model.DepartmentId"
+               asp-route-leaveTypeId="@Model.LeaveTypeId"
+               asp-route-view="@calendarView.Item1"
+               class="wp-calendar-view-link @(Model.ViewMode == calendarView.Item1 ? "is-active" : string.Empty)"
+               aria-current="@(Model.ViewMode == calendarView.Item1 ? "page" : null)">
+                @calendarView.Item2
+            </a>
+        }
+    </nav>
+
+    <div class="wp-calendar-period-nav" aria-label="Calendar period navigation">
+        @if (Model.HasPreviousPeriod)
         {
             <a class="btn btn-outline-secondary"
                asp-action="LeaveCalendar"
-               asp-route-year="@Model.PreviousYear"
-               asp-route-month="@Model.PreviousMonth"
+               asp-route-year="@Model.PreviousDate.Year"
+               asp-route-month="@Model.PreviousDate.Month"
+               asp-route-selectedDate="@Model.PreviousDate.ToString("yyyy-MM-dd")"
                asp-route-departmentId="@Model.DepartmentId"
-               aria-label="Previous month">Previous</a>
+               asp-route-leaveTypeId="@Model.LeaveTypeId"
+               asp-route-view="@Model.ViewMode"
+               aria-label="Previous @(Model.ViewMode == "week" ? "week" : "month")">
+                <span aria-hidden="true">←</span><span class="visually-hidden">Previous</span>
+            </a>
         }
         else
         {
-            <span class="btn btn-outline-secondary disabled" aria-disabled="true">Previous</span>
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true" aria-label="No previous period">
+                <span aria-hidden="true">←</span>
+            </span>
         }
-        <h2 class="h4 mb-0">@Model.MonthLabel</h2>
-        @if (Model.HasNextMonth)
+        <h2 class="h5 mb-0" aria-live="polite">@Model.PeriodLabel</h2>
+        @if (Model.HasNextPeriod)
         {
             <a class="btn btn-outline-secondary"
                asp-action="LeaveCalendar"
-               asp-route-year="@Model.NextYear"
-               asp-route-month="@Model.NextMonth"
+               asp-route-year="@Model.NextDate.Year"
+               asp-route-month="@Model.NextDate.Month"
+               asp-route-selectedDate="@Model.NextDate.ToString("yyyy-MM-dd")"
                asp-route-departmentId="@Model.DepartmentId"
-               aria-label="Next month">Next</a>
+               asp-route-leaveTypeId="@Model.LeaveTypeId"
+               asp-route-view="@Model.ViewMode"
+               aria-label="Next @(Model.ViewMode == "week" ? "week" : "month")">
+                <span aria-hidden="true">→</span><span class="visually-hidden">Next</span>
+            </a>
         }
         else
         {
-            <span class="btn btn-outline-secondary disabled" aria-disabled="true">Next</span>
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true" aria-label="No next period">
+                <span aria-hidden="true">→</span>
+            </span>
         }
+        <a class="btn btn-outline-primary"
+           asp-action="LeaveCalendar"
+           asp-route-year="@Model.Today.Year"
+           asp-route-month="@Model.Today.Month"
+           asp-route-selectedDate="@Model.Today.ToString("yyyy-MM-dd")"
+           asp-route-departmentId="@Model.DepartmentId"
+           asp-route-leaveTypeId="@Model.LeaveTypeId"
+           asp-route-view="@Model.ViewMode">Today</a>
     </div>
 </div>
 
-<form asp-action="LeaveCalendar" method="get" class="wp-filter-panel row g-2 align-items-end mb-3">
+<form asp-action="LeaveCalendar" method="get" class="wp-filter-panel wp-calendar-filters row g-2 align-items-end mb-3">
     <input type="hidden" name="year" value="@Model.Year" />
     <input type="hidden" name="month" value="@Model.Month" />
-    <div class="col-auto">
+    <input type="hidden" name="selectedDate" value="@Model.SelectedDate.ToString("yyyy-MM-dd")" />
+    <input type="hidden" name="view" value="@Model.ViewMode" />
+    <div class="col-sm-6 col-lg-4">
         <label for="departmentId" class="form-label">Department</label>
         <select id="departmentId" name="departmentId" asp-items="Model.DepartmentOptions" class="form-select"></select>
     </div>
-    <div class="col-auto">
-        <button type="submit" class="btn btn-primary">Filter</button>
+    <div class="col-sm-6 col-lg-4">
+        <label for="leaveTypeId" class="form-label">Leave type</label>
+        <select id="leaveTypeId" name="leaveTypeId" asp-items="Model.LeaveTypeOptions" class="form-select"></select>
+    </div>
+    <div class="col-sm-12 col-lg-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Apply filters</button>
+        <a asp-action="LeaveCalendar"
+           asp-route-view="@Model.ViewMode"
+           asp-route-year="@Model.Year"
+           asp-route-month="@Model.Month"
+           asp-route-selectedDate="@Model.SelectedDate.ToString("yyyy-MM-dd")"
+           asp-route-departmentId="@Model.DepartmentId"
+           class="btn btn-outline-secondary">Clear leave type</a>
     </div>
 </form>
 
-<div class="wp-calendar-legend d-flex flex-wrap gap-3 small mb-2" aria-label="Calendar legend">
-    <span><span class="wp-calendar-swatch leave-approved" aria-hidden="true"></span>Approved</span>
-    <span><span class="wp-calendar-swatch leave-pending" aria-hidden="true"></span>Pending</span>
-    <span><span class="wp-calendar-swatch overlap-header" aria-hidden="true"></span>Department overlap</span>
+<div class="wp-calendar-legend" aria-label="Calendar legend">
+    <span><span class="wp-calendar-swatch leave-approved" aria-hidden="true"></span>Approved leave</span>
+    <span><span class="wp-calendar-swatch leave-pending" aria-hidden="true"></span>Pending request</span>
+    <span><span class="wp-calendar-swatch overlap-header" aria-hidden="true"></span>Team overlap</span>
 </div>
 
 @if (Model.Departments.Count == 0 || Model.Departments.All(department => department.Employees.Count == 0))
 {
-    <div class="wp-empty-state"><p class="text-muted mb-0">No employees found for this department.</p></div>
+    ViewData["EmptyStateTitle"] = "Your calendar is looking clear.";
+    ViewData["EmptyStateMessage"] = "There are no employees in the department calendar yet.";
+    <partial name="_EmptyState" />
+}
+else if (Model.ViewMode == "list")
+{
+    @if (Model.Requests.Count == 0)
+    {
+        ViewData["EmptyStateTitle"] = "Your calendar is looking clear.";
+        ViewData["EmptyStateMessage"] = "No approved or pending leave matches this period and filter.";
+        <partial name="_EmptyState" />
+    }
+    else
+    {
+        <section class="wp-panel wp-calendar-list" aria-label="Leave requests for @Model.PeriodLabel">
+            <ol class="wp-calendar-event-list">
+                @foreach (var request in Model.Requests)
+                {
+                    <li class="wp-calendar-event">
+                        <span class="wp-calendar-avatar" aria-hidden="true">@request.EmployeeInitials</span>
+                        <div class="wp-calendar-event-copy">
+                            <strong>@request.EmployeeName</strong>
+                            <span>@request.LeaveTypeName · @request.StartDate.ToString("MMM d, yyyy") – @request.EndDate.ToString("MMM d, yyyy")</span>
+                            @if (request.StartDate <= Model.Today && request.EndDate >= Model.Today)
+                            {
+                                <span class="badge text-bg-info wp-calendar-today-badge">Includes today</span>
+                            }
+                            @if (request.HasDepartmentOverlap)
+                            {
+                                <span class="wp-calendar-overlap" role="status">
+                                    <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-warning"></use></svg>
+                                    Overlaps another team request
+                                </span>
+                            }
+                        </div>
+                        <partial name="_LeaveStatusBadge" model="request.Status" />
+                    </li>
+                }
+            </ol>
+        </section>
+    }
 }
 else
 {
-    <div class="table-responsive wp-calendar-table">
+    @if (Model.Requests.Count == 0)
+    {
+        ViewData["EmptyStateTitle"] = "Your calendar is looking clear.";
+        ViewData["EmptyStateMessage"] = "No approved or pending leave matches this period and filter.";
+        <partial name="_EmptyState" />
+    }
+
+    <div class="wp-calendar-table-scroll"
+         role="region"
+         aria-label="Team leave calendar for @Model.PeriodLabel"
+         tabindex="0">
         <table class="table table-bordered table-sm leave-calendar">
+            <caption class="visually-hidden">Approved and pending leave by employee and date for @Model.PeriodLabel</caption>
             <thead>
                 <tr>
                     <th scope="col" class="employee-column">Employee</th>
                     @foreach (var day in Model.Days)
                     {
-                        var overlapTitle = $"Overlap: {string.Join(", ", day.OverlapDepartments)}";
+                        var overlapTitle = $"Team overlap: {string.Join(", ", day.OverlapDepartments)}";
                         <th scope="col"
-                            class="@(day.OverlapDepartments.Count > 0 ? "overlap-header" : "") @(day.IsWeekend ? "weekend-column" : "")"
+                            class="@(day.OverlapDepartments.Count > 0 ? "overlap-header" : "") @(day.IsWeekend ? "weekend-column" : "") @(day.IsToday ? "calendar-today" : "")"
                             title="@(day.OverlapDepartments.Count > 0 ? overlapTitle : day.Date.ToString("dddd, MMMM d"))"
-                            aria-label="@(day.OverlapDepartments.Count > 0 ? $"{day.Date.ToString("dddd, MMMM d")}. {overlapTitle}" : day.Date.ToString("dddd, MMMM d"))">
+                            aria-label="@(day.OverlapDepartments.Count > 0 ? $"{day.Date.ToString("dddd, MMMM d")}. {overlapTitle}" : day.Date.ToString("dddd, MMMM d"))"
+                            aria-current="@(day.IsToday ? "date" : null)">
                             <div>@day.Date.Day</div>
                             <div class="small fw-normal">@day.Date.ToString("ddd")</div>
                             @if (day.OverlapDepartments.Count > 0)
@@ -94,17 +211,48 @@ else
                     @foreach (var employee in department.Employees)
                     {
                         <tr>
-                            <th scope="row" class="employee-column">@employee.Name</th>
+                            <th scope="row" class="employee-column">
+                                <span class="wp-calendar-avatar" aria-hidden="true">@employee.Initials</span>
+                                <span>@employee.Name</span>
+                            </th>
                             @foreach (var day in Model.Days)
                             {
                                 var hasCell = employee.CellsByDay.TryGetValue(day.Date.Day, out var cell);
                                 var cellClass = hasCell
-                                    ? cell!.IsApproved ? "leave-approved" : cell.IsPending ? "leave-pending" : ""
+                                    ? cell!.IsApproved && cell.IsPending
+                                        ? "leave-approved leave-pending"
+                                        : cell.IsApproved ? "leave-approved" : "leave-pending"
                                     : day.IsWeekend ? "weekend-column" : "";
-                                <td class="@cellClass" title="@(hasCell ? cell!.Tooltip : null)">
+                                if (day.IsToday)
+                                {
+                                    cellClass += " calendar-today";
+                                }
+                                <td class="@cellClass"
+                                    title="@(hasCell ? cell!.Tooltip : null)"
+                                    aria-label="@(hasCell ? $"{employee.Name}: {(cell!.IsApproved ? "Approved" : "")}{(cell.IsApproved && cell.IsPending ? " and " : "")}{(cell.IsPending ? "Pending" : "")} leave, {cell.Tooltip}" : $"{employee.Name}, {day.Date:dddd MMMM d}: no leave")">
                                     @if (hasCell)
                                     {
-                                        <span class="visually-hidden">@(cell!.IsApproved ? "Approved" : "Pending"): @cell.Tooltip</span>
+                                        <span class="wp-calendar-cell-marker" aria-hidden="true">
+                                            @if (cell!.IsApproved)
+                                            {
+                                                <span class="wp-calendar-dot is-approved"></span>
+                                            }
+                                            @if (cell.IsPending)
+                                            {
+                                                <span class="wp-calendar-dot is-pending"></span>
+                                            }
+                                        </span>
+                                        <span class="visually-hidden">
+                                            @if (cell!.IsApproved)
+                                            {
+                                                <span>Approved</span>
+                                            }
+                                            @if (cell.IsPending)
+                                            {
+                                                <span>Pending</span>
+                                            }
+                                            <span>: @cell.Tooltip</span>
+                                        </span>
                                     }
                                 </td>
                             }
@@ -114,4 +262,5 @@ else
             </tbody>
         </table>
     </div>
+    <p class="small text-muted mt-2 mb-0">On smaller screens, scroll the calendar horizontally to see every day.</p>
 }

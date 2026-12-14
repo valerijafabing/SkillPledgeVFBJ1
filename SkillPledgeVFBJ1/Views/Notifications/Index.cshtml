@@ -1,6 +1,8 @@
 @model NotificationListViewModel
 @{
     ViewData["Title"] = "Notifications";
+    ViewData["BackUrl"] = Url.Action("Index", User.IsInRole("Manager") ? "Home" : "Dashboard");
+    ViewData["BackLabel"] = "Dashboard";
 }
 
 <div class="wp-page-header d-flex justify-content-between align-items-start gap-3">
@@ -11,7 +13,7 @@
     </div>
     @if (Model.UnreadCount > 0)
     {
-        <form asp-action="MarkAllAsRead" method="post">
+        <form asp-action="MarkAllAsRead" method="post" data-submit-feedback>
             <button type="submit" class="btn btn-outline-secondary">Mark all as read</button>
         </form>
     }
@@ -20,9 +22,9 @@
 <section class="wp-panel" aria-label="Your notifications">
     @if (Model.Notifications.Count == 0)
     {
-        <div class="wp-empty-state">
-            <p class="text-muted mb-0">You're all caught up. New updates will appear here.</p>
-        </div>
+        ViewData["EmptyStateTitle"] = "You're all caught up.";
+        ViewData["EmptyStateMessage"] = "New updates will appear here.";
+        <partial name="_EmptyState" />
     }
     else
     {
@@ -40,7 +42,7 @@
                     </div>
                     @if (!notification.IsRead)
                     {
-                        <form asp-action="MarkAsRead" asp-route-id="@notification.Id" method="post">
+                        <form asp-action="MarkAsRead" asp-route-id="@notification.Id" method="post" data-submit-feedback>
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Mark as read</button>
                         </form>
                     }

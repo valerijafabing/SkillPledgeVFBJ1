@@ -1,12 +1,14 @@
 @model LeaveRequestFormViewModel
 @{
     ViewData["Title"] = "Request annual leave";
+    ViewData["BackUrl"] = Url.Action("Index", "LeaveRequests");
+    ViewData["BackLabel"] = "Leave requests";
 }
 
 <h1>Request annual leave</h1>
 
-<form asp-action="Create" method="post" class="wp-form-panel" id="leave-request-form">
-    <div asp-validation-summary="All" class="text-danger"></div>
+<form asp-action="Create" method="post" class="wp-form-panel" id="leave-request-form" data-submit-feedback>
+    <div asp-validation-summary="All" class="text-danger" role="alert" aria-live="assertive"></div>
     <div class="mb-3">
         <label asp-for="LeaveTypeId" class="form-label">Leave type</label>
         <select asp-for="LeaveTypeId" asp-items="Model.LeaveTypes" class="form-select">

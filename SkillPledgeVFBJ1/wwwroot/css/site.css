@@ -2294,3 +2294,318 @@ textarea.form-control {
     margin-left: 1.35rem;
   }
 }
+
+.text-muted {
+  color: #59636e !important;
+}
+
+.wp-nav-link::before {
+  transform: scaleY(0);
+  transition: transform .18s ease;
+}
+
+.wp-nav-link.is-active::before {
+  transform: scaleY(1);
+}
+
+.wp-panel,
+.wp-timesheet-card,
+.wp-shift-card {
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.wp-panel:hover,
+.wp-timesheet-card:hover,
+.wp-shift-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--wp-shadow);
+}
+
+.wp-topbar-back,
+.btn,
+.wp-calendar-view-link,
+.dropdown-item {
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+.btn:not(.btn-sm),
+.wp-calendar-view-link,
+.wp-calendar-period-nav .btn {
+  min-height: 2.75rem;
+}
+
+.wp-toast-stack {
+  position: sticky;
+  top: .75rem;
+  z-index: 15;
+  display: grid;
+  gap: .55rem;
+  margin-bottom: 1rem;
+  pointer-events: none;
+}
+
+.wp-toast {
+  margin: 0;
+  box-shadow: var(--wp-shadow);
+  pointer-events: auto;
+  animation: wp-toast-enter .22s ease-out both;
+}
+
+.wp-calendar-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.wp-return-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .35rem;
+}
+
+.wp-calendar-toolbar,
+.wp-calendar-period-nav,
+.wp-calendar-views,
+.wp-calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+
+.wp-calendar-toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.wp-calendar-period-nav,
+.wp-calendar-legend {
+  flex-wrap: wrap;
+}
+
+.wp-calendar-views {
+  padding: .2rem;
+  border: 1px solid var(--wp-border);
+  border-radius: .75rem;
+  background: var(--wp-paper);
+}
+
+.wp-calendar-view-link {
+  display: inline-flex;
+  min-width: 4rem;
+  align-items: center;
+  justify-content: center;
+  padding: .4rem .8rem;
+  border-radius: .55rem;
+  color: var(--wp-navy);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wp-calendar-view-link.is-active {
+  color: #fff;
+  background: var(--wp-navy);
+}
+
+.wp-calendar-legend {
+  margin: 0 0 1rem;
+  color: var(--wp-text-muted);
+}
+
+.wp-calendar-legend > span {
+  margin-right: .8rem;
+}
+
+.wp-calendar-table-scroll {
+  overflow: auto;
+  border: 1px solid var(--wp-border);
+  border-radius: .75rem;
+  background: #fff;
+  -webkit-overflow-scrolling: touch;
+}
+
+.leave-calendar th,
+.leave-calendar td {
+  min-width: 3rem;
+}
+
+.leave-calendar .employee-column {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 11rem;
+  background: #fff;
+}
+
+.leave-calendar thead .employee-column {
+  z-index: 3;
+}
+
+.leave-calendar .calendar-today {
+  box-shadow: inset 0 0 0 2px var(--wp-focus);
+}
+
+.wp-calendar-avatar {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--wp-navy);
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.wp-calendar-event-list {
+  display: grid;
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wp-calendar-event {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  padding: .8rem;
+  border: 1px solid var(--wp-border);
+  border-radius: .7rem;
+  background: #fff;
+}
+
+.wp-calendar-event-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: .15rem;
+}
+
+.wp-calendar-event-copy > span {
+  color: var(--wp-text-muted);
+}
+
+.wp-calendar-overlap {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: #7e3035 !important;
+  font-weight: 650;
+}
+
+.wp-calendar-overlap .wp-nav-icon {
+  width: .9rem;
+  height: .9rem;
+}
+
+.wp-calendar-today-badge {
+  width: fit-content;
+}
+
+.leave-calendar .wp-calendar-cell-marker {
+  display: inline-flex;
+  gap: .2rem;
+}
+
+.wp-calendar-dot {
+  width: .65rem;
+  height: .65rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.wp-calendar-dot.is-approved {
+  color: #245c3e;
+  background: #2e6a51;
+}
+
+.wp-calendar-dot.is-pending {
+  color: #835013;
+  background: #e99443;
+}
+
+.wp-filter-panel select,
+.wp-form-panel select,
+.wp-form-panel input,
+.wp-form-panel textarea {
+  min-height: 2.75rem;
+}
+
+.dropdown-menu {
+  display: block;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-.25rem);
+  transition: opacity .16s ease, transform .16s ease, visibility .16s;
+}
+
+.dropdown-menu.show {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.progress-bar {
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: wp-progress-fill .65s cubic-bezier(.2, .75, .25, 1) .08s forwards;
+}
+
+form[aria-busy="true"] button[type="submit"],
+form[aria-busy="true"] input[type="submit"] {
+  cursor: wait;
+}
+
+@keyframes wp-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-.45rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wp-progress-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .wp-calendar-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .wp-calendar-toolbar {
+    align-items: stretch;
+  }
+
+  .wp-calendar-period-nav {
+    justify-content: space-between;
+  }
+
+  .wp-calendar-period-nav h2 {
+    flex: 1 1 100%;
+    order: -1;
+  }
+
+  .wp-calendar-event {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-panel:hover,
+  .wp-timesheet-card:hover,
+  .wp-shift-card:hover {
+    transform: none;
+  }
+}

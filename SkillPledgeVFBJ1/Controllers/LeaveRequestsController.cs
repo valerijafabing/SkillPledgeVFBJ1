@@ -54,7 +54,13 @@ public class LeaveRequestsController(
 
     [HttpGet]
     [Authorize(Roles = "Manager")]
-    public async Task<IActionResult> LeaveCalendar(int? year, int? month, int? departmentId)
+    public async Task<IActionResult> LeaveCalendar(
+        int? year,
+        int? month,
+        int? departmentId,
+        string view = "month",
+        DateOnly? selectedDate = null,
+        int? leaveTypeId = null)
     {
         var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
         if (manager is null)
@@ -67,13 +73,31 @@ public class LeaveRequestsController(
             return NotFound();
         }
 
-        var today = DateTime.Today;
-        var selectedYear = year is >= 1 and <= 9999 ? year.Value : today.Year;
-        var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var selectedYear = selectedDate?.Year ??
+            (year is >= 1 and <= 9999 ? year.Value : today.Year);
+        var selectedMonth = selectedDate?.Month ??
+            (month is >= 1 and <= 12 ? month.Value : today.Month);
+        var requestedView = view.ToLowerInvariant();
+        var viewMode = requestedView is "week" or "list" ? requestedView : "month";
+        var anchorDate = selectedDate ??
+            (year is >= 1 and <= 9999 && month is >= 1 and <= 12
+                ? new DateOnly(selectedYear, selectedMonth, 1)
+                : today);
         var monthStart = new DateOnly(selectedYear, selectedMonth, 1);
         var monthEnd = selectedYear == 9999 && selectedMonth == 12
             ? DateOnly.MaxValue
             : monthStart.AddMonths(1).AddDays(-1);
+        var weekOffset = ((int)anchorDate.DayOfWeek + 6) % 7;
+        var weekStartDayNumber = Math.Max(
+            DateOnly.MinValue.DayNumber,
+            anchorDate.DayNumber - weekOffset);
+        var weekStart = DateOnly.FromDayNumber(weekStartDayNumber);
+        var weekEnd = weekStart.DayNumber + 6 > DateOnly.MaxValue.DayNumber
+            ? DateOnly.MaxValue
+            : weekStart.AddDays(6);
+        var periodStart = viewMode == "week" ? weekStart : monthStart;
+        var periodEnd = viewMode == "week" ? weekEnd : monthEnd;
 
         var departments = await context.Departments
             .AsNoTracking()
@@ -85,7 +109,6 @@ public class LeaveRequestsController(
                 Name = department.Name
             })
             .ToListAsync();
-
         var selectedDepartmentId = manager.DepartmentId;
         var employeeQuery = context.Employees
             .AsNoTracking()
@@ -110,30 +133,53 @@ public class LeaveRequestsController(
             .Where(request =>
                 (request.Status == LeaveStatus.Approved ||
                  request.Status == LeaveStatus.Pending) &&
-                request.StartDate <= monthEnd &&
-                request.EndDate >= monthStart);
+                request.StartDate <= periodEnd &&
+                request.EndDate >= periodStart);
         leaveQuery = leaveQuery.Where(
             request => request.Employee.DepartmentId == manager.DepartmentId);
 
-        var leaveRequests = await leaveQuery
+        var periodRequests = await leaveQuery
             .Select(request => new LeaveCalendarRequestViewModel
             {
                 EmployeeId = request.EmployeeId,
                 DepartmentId = request.Employee.DepartmentId,
                 DepartmentName = request.Employee.Department.Name,
+                EmployeeName = request.Employee.FirstName + " " + request.Employee.LastName,
+                EmployeeFirstName = request.Employee.FirstName,
+                EmployeeLastName = request.Employee.LastName,
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
+                LeaveTypeId = request.LeaveTypeId,
                 LeaveTypeName = request.LeaveType.Name,
                 Status = request.Status
             })
             .ToListAsync();
 
-        var days = Enumerable.Range(0, DateTime.DaysInMonth(selectedYear, selectedMonth))
-            .Select(offset => monthStart.AddDays(offset))
+        var leaveRequests = leaveTypeId.HasValue
+            ? periodRequests.Where(request => request.LeaveTypeId == leaveTypeId.Value).ToList()
+            : periodRequests;
+
+        var leaveTypes = await context.LeaveTypes
+            .AsNoTracking()
+            .OrderBy(type => type.Name)
+            .Select(type => new
+            {
+                type.Id,
+                type.Name
+            })
+            .ToListAsync();
+
+        var dayCount = viewMode == "week"
+            ? weekEnd.DayNumber - weekStart.DayNumber + 1
+            : DateTime.DaysInMonth(selectedYear, selectedMonth);
+        var daysStart = viewMode == "week" ? weekStart : monthStart;
+        var days = Enumerable.Range(0, dayCount)
+            .Select(offset => daysStart.AddDays(offset))
             .Select(date => new LeaveCalendarDayViewModel
             {
                 Date = date,
-                OverlapDepartments = leaveRequests
+                IsToday = date == today,
+                OverlapDepartments = periodRequests
                     .Where(request =>
                         request.StartDate <= date && request.EndDate >= date)
                     .GroupBy(request => request.DepartmentId)
@@ -152,6 +198,7 @@ public class LeaveRequestsController(
                 {
                     Id = employee.Id,
                     Name = $"{employee.FirstName} {employee.LastName}",
+                    Initials = GetInitials(employee.FirstName, employee.LastName),
                     CellsByDay = days
                         .Select(day => new
                         {
@@ -188,23 +235,93 @@ public class LeaveRequestsController(
         var hasNextMonth = selectedYear < 9999 || selectedMonth < 12;
         var previousMonth = hasPreviousMonth ? monthStartDate.AddMonths(-1) : monthStartDate;
         var nextMonth = hasNextMonth ? monthStartDate.AddMonths(1) : monthStartDate;
+        var previousDate = weekStart.DayNumber > DateOnly.MinValue.DayNumber + 6
+            ? weekStart.AddDays(-7)
+            : DateOnly.MinValue;
+        var nextDate = weekEnd.DayNumber + 1 > DateOnly.MaxValue.DayNumber - 6
+            ? DateOnly.MaxValue
+            : weekStart.AddDays(7);
+        var hasPreviousPeriod = viewMode == "week"
+            ? weekStart.DayNumber >= DateOnly.MinValue.DayNumber + 7
+            : hasPreviousMonth;
+        var hasNextPeriod = viewMode == "week"
+            ? weekStart.DayNumber <= DateOnly.MaxValue.DayNumber - 7
+            : hasNextMonth;
+        if (viewMode != "week")
+        {
+            previousDate = previousMonth;
+            nextDate = nextMonth;
+        }
+        var periodLabel = viewMode == "week"
+            ? $"{weekStart:MMM d, yyyy} – {weekEnd:MMM d, yyyy}"
+            : monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy");
 
         return View("Calendar", new LeaveCalendarViewModel
         {
             Year = selectedYear,
             Month = selectedMonth,
             MonthLabel = monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy"),
+            PeriodLabel = periodLabel,
+            ViewMode = viewMode,
+            SelectedDate = anchorDate,
+            Today = today,
             DepartmentId = selectedDepartmentId,
+            LeaveTypeId = leaveTypeId,
             Departments = departments,
             Days = days,
+            Requests = leaveRequests
+                .OrderBy(request => request.StartDate)
+                .ThenBy(request => request.EmployeeName)
+                .Select(request => new LeaveCalendarRequestViewModel
+                {
+                    EmployeeId = request.EmployeeId,
+                    DepartmentId = request.DepartmentId,
+                    DepartmentName = request.DepartmentName,
+                    EmployeeName = request.EmployeeName,
+                    EmployeeFirstName = request.EmployeeFirstName,
+                    EmployeeLastName = request.EmployeeLastName,
+                    EmployeeInitials = GetInitials(
+                        request.EmployeeFirstName,
+                        request.EmployeeLastName),
+                    StartDate = request.StartDate,
+                    EndDate = request.EndDate,
+                    LeaveTypeId = request.LeaveTypeId,
+                    LeaveTypeName = request.LeaveTypeName,
+                    Status = request.Status,
+                    HasDepartmentOverlap = periodRequests.Any(other =>
+                        other.EmployeeId != request.EmployeeId &&
+                        other.StartDate <= request.EndDate &&
+                        other.EndDate >= request.StartDate)
+                })
+                .ToList(),
+            LeaveTypeOptions =
+            [
+                new SelectListItem(
+                    "All leave types",
+                    string.Empty,
+                    !leaveTypeId.HasValue),
+                .. leaveTypes.Select(type => new SelectListItem(
+                    type.Name,
+                    type.Id.ToString(),
+                    type.Id == leaveTypeId))
+            ],
             HasPreviousMonth = hasPreviousMonth,
+            HasPreviousPeriod = hasPreviousPeriod,
             PreviousYear = previousMonth.Year,
             PreviousMonth = previousMonth.Month,
             HasNextMonth = hasNextMonth,
+            HasNextPeriod = hasNextPeriod,
             NextYear = nextMonth.Year,
-            NextMonth = nextMonth.Month
+            NextMonth = nextMonth.Month,
+            PreviousDate = previousDate,
+            NextDate = nextDate
         });
     }
+
+    private static string GetInitials(string firstName, string lastName) =>
+        string.Concat(
+            firstName.FirstOrDefault(),
+            lastName.FirstOrDefault()).ToUpperInvariant();
 
     [HttpGet]
     public async Task<IActionResult> Create()
@@ -276,6 +393,7 @@ public class LeaveRequestsController(
             profile.UserId);
         if (result.Status == LeaveRequestOperationStatus.Succeeded)
         {
+            TempData["StatusMessage"] = "Leave request submitted.";
             return RedirectToAction(nameof(Index));
         }
 

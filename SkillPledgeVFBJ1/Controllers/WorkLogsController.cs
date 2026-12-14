@@ -38,6 +38,8 @@ public class WorkLogsController(
             return NotFound();
         }
 
+        ViewData["BackUrl"] = Url.Action("Details", "Employees", new { id = log.EmployeeId });
+        ViewData["BackLabel"] = "Employee profile";
         return View(log);
     }
 
@@ -59,6 +61,7 @@ public class WorkLogsController(
             return NotFound();
         }
 
+        TempData["StatusMessage"] = "Work log deleted.";
         return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
@@ -71,6 +74,8 @@ public class WorkLogsController(
             return NotFound();
         }
 
+        ViewData["BackUrl"] = Url.Action("Index", "Dashboard");
+        ViewData["BackLabel"] = "Dashboard";
         return View(new WorkLogFormViewModel());
     }
 
@@ -96,6 +101,8 @@ public class WorkLogsController(
             return NotFound();
         }
 
+        ViewData["BackUrl"] = Url.Action("Index", "Employees");
+        ViewData["BackLabel"] = "Employees";
         return View(new WorkLogFormViewModel
         {
             Id = log.Id,
@@ -130,9 +137,24 @@ public class WorkLogsController(
         if (result.Status != WorkLogOperationStatus.Succeeded)
         {
             AddWorkLogOperationError(result.Status);
+            var employeeId = await context.WorkLogs
+                .AsNoTracking()
+                .Where(workLog =>
+                    workLog.Id == model.Id &&
+                    workLog.Employee.DepartmentId == manager.DepartmentId)
+                .Select(workLog => (int?)workLog.EmployeeId)
+                .SingleOrDefaultAsync();
+            if (!employeeId.HasValue)
+            {
+                return NotFound();
+            }
+
+            ViewData["BackUrl"] = Url.Action("Details", "Employees", new { id = employeeId.Value });
+            ViewData["BackLabel"] = "Employee profile";
             return View(model);
         }
 
+        TempData["StatusMessage"] = "Work log updated.";
         return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
@@ -145,6 +167,8 @@ public class WorkLogsController(
 
         if (!ModelState.IsValid)
         {
+            ViewData["BackUrl"] = Url.Action("Index", "Dashboard");
+            ViewData["BackLabel"] = "Dashboard";
             return View(model);
         }
 
@@ -163,9 +187,12 @@ public class WorkLogsController(
         if (result.Status != WorkLogOperationStatus.Succeeded)
         {
             AddWorkLogOperationError(result.Status);
+            ViewData["BackUrl"] = Url.Action("Index", "Dashboard");
+            ViewData["BackLabel"] = "Dashboard";
             return View(model);
         }
 
+        TempData["StatusMessage"] = "Work log recorded.";
         return RedirectToAction("Details", "Employees", new { id = result.EmployeeId });
     }
 
