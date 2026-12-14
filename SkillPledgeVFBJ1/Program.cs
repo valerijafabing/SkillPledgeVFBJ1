@@ -14,6 +14,13 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddOptions<SeasonalThemeOptions>()
+    .Bind(builder.Configuration.GetSection(SeasonalThemeOptions.SectionName))
+    .Validate(
+        options => options.HasValidWindow(),
+        "SeasonalTheme start and end must be valid month/day values.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<SeasonalThemeAvailability>();
 builder.Services.AddScoped<IWorkLogService, WorkLogService>();
 builder.Services.AddScoped<ILeaveRequestService, LeaveRequestService>();
 builder.Services.AddScoped<IDashboardQueryService, DashboardQueryService>();

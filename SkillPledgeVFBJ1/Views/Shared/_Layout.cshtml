@@ -1,3 +1,4 @@
+@inject SkillPledgeVFBJ1.Services.SeasonalThemeAvailability SeasonalTheme
 @{
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var isManager = User.IsInRole("Manager");
@@ -7,6 +8,8 @@
     var pageTitle = ViewData["Title"]?.ToString() ?? "Workspace";
     var isEmployee = User.IsInRole("Employee");
     var workspaceLabel = isManager ? "Manager workspace" : "Employee workspace";
+    var seasonalThemeAvailable = ViewData["SeasonalThemeAvailable"] as bool? ??
+        SeasonalTheme.IsAvailableNow;
     var homeController = isManager ? "Home" : isEmployee ? "Dashboard" : "Home";
     var homeUrl = Url.Action("Index", homeController) ?? "/";
     var backUrl = ViewData["BackUrl"] as string;
@@ -85,7 +88,7 @@
     }
 }
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-seasonal-theme-available="@seasonalThemeAvailable.ToString().ToLowerInvariant()">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -147,6 +150,9 @@
             <path d="M12 3.5 22 21H2L12 3.5Z" />
             <path d="M12 9v5M12 17.5h.01" />
         </symbol>
+        <symbol id="wp-icon-snowflake" viewBox="0 0 24 24">
+            <path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M8 4.3 12 7l4-2.7M8 19.7 12 17l4 2.7M4.6 11.5 8.8 12l-.9 4.1M19.4 12.5 15.2 12l.9-4.1" />
+        </symbol>
         <symbol id="wp-icon-back" viewBox="0 0 24 24">
             <path d="m14.5 5-7 7 7 7M8 12h12" />
         </symbol>
@@ -167,6 +173,10 @@
             <a class="wp-brand" asp-area="" asp-controller="Home" asp-action="Index">
                 <img class="wp-brand-logo" src="~/images/skillpledge-logo-sidebar.svg" alt="SkillPledge" />
                 <img class="wp-brand-icon" src="~/images/skillpledge-mark.svg" alt="" aria-hidden="true" />
+                <span class="wp-brand-seasonal-flake" aria-hidden="true">
+                    <svg class="wp-nav-icon"><use href="#wp-icon-snowflake"></use></svg>
+                </span>
+                <span class="wp-brand-seasonal-spark" aria-hidden="true"></span>
                 <span class="wp-brand-copy">
                     <span>People &amp; operations</span>
                 </span>
@@ -293,6 +303,19 @@
                     </div>
                 </div>
                 <div class="wp-topbar-actions">
+                    @if (isAuthenticated && seasonalThemeAvailable)
+                    {
+                        <button class="wp-seasonal-toggle"
+                                type="button"
+                                data-seasonal-theme-toggle
+                                aria-pressed="false"
+                                aria-label="Seasonal theme, currently off"
+                                disabled>
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-snowflake"></use></svg>
+                            <span>Winter theme</span>
+                            <span class="wp-seasonal-toggle-state" data-seasonal-theme-state>Off</span>
+                        </button>
+                    }
                     @if (isAuthenticated)
                     {
                         @await Component.InvokeAsync("NotificationCount")
