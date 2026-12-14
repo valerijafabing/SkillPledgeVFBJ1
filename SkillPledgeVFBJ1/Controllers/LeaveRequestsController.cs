@@ -488,7 +488,10 @@ public class LeaveRequestsController(
             return Forbid();
         }
 
-        if (!ModelState.IsValid)
+        var rejectionReason = model.RejectionReason?.Trim();
+        if (!ModelState.IsValid ||
+            string.IsNullOrEmpty(rejectionReason) ||
+            rejectionReason.Length > 300)
         {
             TempData["ErrorMessage"] = "A rejection reason of 1 to 300 characters is required.";
             return RedirectToAction(nameof(Index));
@@ -498,7 +501,7 @@ public class LeaveRequestsController(
             model.Id,
             manager.DepartmentId,
             manager.UserId,
-            model.RejectionReason!.Trim());
+            rejectionReason);
         if (result.Status == LeaveRequestOperationStatus.NotFound)
         {
             return NotFound();

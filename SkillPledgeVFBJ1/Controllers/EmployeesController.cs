@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
 using SkillPledgeVFBJ1.Helpers;
@@ -73,8 +74,11 @@ public class EmployeesController(
             return Forbid();
         }
 
-        await SetDepartmentNameAsync(manager.DepartmentId);
-        return View(new CreateEmployeeViewModel());
+        await PopulateDepartmentOptionsAsync(manager.DepartmentId);
+        return View(new CreateEmployeeViewModel
+        {
+            DepartmentId = manager.DepartmentId
+        });
     }
 
     [HttpPost]
@@ -88,7 +92,14 @@ public class EmployeesController(
             return Forbid();
         }
 
-        await SetDepartmentNameAsync(manager.DepartmentId);
+        await PopulateDepartmentOptionsAsync(model.DepartmentId);
+        if (!await context.Departments
+                .AsNoTracking()
+                .AnyAsync(department => department.Id == model.DepartmentId))
+        {
+            ModelState.AddModelError(nameof(model.DepartmentId), "Select an existing department.");
+        }
+
         if (!OibValidator.IsValidOib(model.OIB))
         {
             ModelState.AddModelError(nameof(model.OIB), "Enter a valid OIB.");
@@ -99,7 +110,7 @@ public class EmployeesController(
             return View(model);
         }
 
-        var result = await employeeService.ProvisionAsync(model, manager.DepartmentId);
+        var result = await employeeService.ProvisionAsync(model, model.DepartmentId);
         if (result.Status == EmployeeProvisioningStatus.EmailAlreadyExists)
         {
             ModelState.AddModelError(nameof(model.Email), "An account with this email already exists.");
@@ -327,13 +338,19 @@ public class EmployeesController(
             : (employee, Forbid());
     }
 
-    private async Task SetDepartmentNameAsync(int departmentId)
+    private async Task PopulateDepartmentOptionsAsync(int selectedDepartmentId)
     {
-        ViewData["DepartmentName"] = await context.Departments
+        var departments = await context.Departments
             .AsNoTracking()
-            .Where(department => department.Id == departmentId)
-            .Select(department => department.Name)
-            .SingleOrDefaultAsync();
+            .OrderBy(department => department.Name)
+            .Select(department => new { department.Id, department.Name })
+            .ToListAsync();
+        ViewData["Departments"] = departments
+            .Select(department => new SelectListItem(
+                department.Name,
+                department.Id.ToString(),
+                department.Id == selectedDepartmentId))
+            .ToList();
     }
 
 }
