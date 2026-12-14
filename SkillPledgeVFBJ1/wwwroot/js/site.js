@@ -1,4 +1,30 @@
 (() => {
+    document.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const dismissButton = event.target.closest("[data-dismiss-alert]");
+        if (dismissButton) {
+            dismissButton.closest(".alert")?.remove();
+        }
+
+        if (event.target.closest("[data-print-page]")) {
+            window.print();
+        }
+    });
+
+    document.addEventListener("submit", (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) {
+            return;
+        }
+
+        if (!window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+        }
+    });
+
     const sidebar = document.getElementById("wp-sidebar");
     const menuToggle = document.getElementById("wp-menu-toggle");
     const backdrop = document.getElementById("wp-sidebar-backdrop");

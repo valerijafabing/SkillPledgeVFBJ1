@@ -5,7 +5,61 @@
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
     var currentArea = ViewContext.RouteData.Values["area"]?.ToString();
     var pageTitle = ViewData["Title"]?.ToString() ?? "Workspace";
+    var isEmployee = User.IsInRole("Employee");
     var workspaceLabel = isManager ? "Manager workspace" : "Employee workspace";
+    var homeController = isManager ? "Home" : isEmployee ? "Dashboard" : "Home";
+    var homeUrl = Url.Action("Index", homeController) ?? "/";
+    var currentPath = Context.Request.Path + Context.Request.QueryString;
+    var backUrl = string.Empty;
+    var backLabel = "Dashboard";
+    var isLandingPage =
+        (currentController == "Home" && currentAction == "Index") ||
+        (currentController == "Dashboard" && currentAction == "Index");
+
+    if (currentArea == "Identity")
+    {
+        backUrl = homeUrl;
+        backLabel = isAuthenticated ? "Dashboard" : "Home";
+    }
+    else if (currentController == "Employees")
+    {
+        backUrl = currentAction == "Index" ? homeUrl : Url.Action("Index", "Employees") ?? homeUrl;
+        backLabel = currentAction == "Index" ? "Dashboard" : "Employees";
+    }
+    else if (currentController == "WorkLogs")
+    {
+        backUrl = isManager ? Url.Action("Index", "Employees") ?? homeUrl : homeUrl;
+        backLabel = isManager ? "Employees" : "Dashboard";
+    }
+    else if (currentController == "LeaveRequests")
+    {
+        backUrl = currentAction == "Create"
+            ? Url.Action("Index", "LeaveRequests") ?? homeUrl
+            : currentAction == "LeaveCalendar"
+                ? Url.Action("Index", "Home") ?? homeUrl
+                : homeUrl;
+        backLabel = currentAction == "Create"
+            ? "Leave requests"
+            : currentAction == "LeaveCalendar"
+                ? "Dashboard"
+                : "Dashboard";
+    }
+    else
+    {
+        backUrl = homeUrl;
+    }
+
+    var referer = Context.Request.Headers["Referer"].ToString();
+    if (Uri.TryCreate(referer, UriKind.Absolute, out var refererUri) &&
+        refererUri.Host.Equals(Context.Request.Host.Host, StringComparison.OrdinalIgnoreCase) &&
+        (!Context.Request.Host.Port.HasValue || refererUri.Port == Context.Request.Host.Port.Value) &&
+        Url.IsLocalUrl(refererUri.PathAndQuery) &&
+        !string.Equals(refererUri.PathAndQuery, currentPath, StringComparison.OrdinalIgnoreCase))
+    {
+        backUrl = refererUri.PathAndQuery;
+    }
+
+    var showBackLink = !isLandingPage && !string.IsNullOrEmpty(backUrl);
     string NavClass(string controller, params string[] actions)
     {
         return currentController == controller &&
@@ -19,7 +73,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@pageTitle - WorkPulse</title>
+    <title>@pageTitle - SkillPledge</title>
     <script type="importmap"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -70,17 +124,34 @@
         <symbol id="wp-icon-close" viewBox="0 0 24 24">
             <path d="m6 6 12 12M18 6 6 18" />
         </symbol>
+        <symbol id="wp-icon-bell" viewBox="0 0 24 24">
+            <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+        </symbol>
+        <symbol id="wp-icon-warning" viewBox="0 0 24 24">
+            <path d="M12 3.5 22 21H2L12 3.5Z" />
+            <path d="M12 9v5M12 17.5h.01" />
+        </symbol>
+        <symbol id="wp-icon-back" viewBox="0 0 24 24">
+            <path d="m14.5 5-7 7 7 7M8 12h12" />
+        </symbol>
+        <symbol id="wp-icon-plus" viewBox="0 0 24 24">
+            <path d="M12 5v14M5 12h14" />
+        </symbol>
+        <symbol id="wp-icon-hours" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M12 7v5l3.5 2" />
+        </symbol>
         <symbol id="wp-icon-logout" viewBox="0 0 24 24">
             <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M14 8l4 4-4 4M18 12H9" />
         </symbol>
     </svg>
 
     <div class="wp-shell @(isAuthenticated ? "wp-shell-authenticated" : "wp-shell-public") @(currentArea == "Identity" ? "wp-identity-shell" : string.Empty)">
-        <aside class="wp-sidebar" id="wp-sidebar" aria-label="WorkPulse navigation">
+        <aside class="wp-sidebar" id="wp-sidebar" aria-label="SkillPledge navigation">
             <a class="wp-brand" asp-area="" asp-controller="Home" asp-action="Index">
-                <span class="wp-brand-mark" aria-hidden="true">W</span>
+                <img class="wp-brand-logo" src="~/images/skillpledge-logo-sidebar.svg" alt="SkillPledge" />
+                <img class="wp-brand-icon" src="~/images/skillpledge-mark.svg" alt="" aria-hidden="true" />
                 <span class="wp-brand-copy">
-                    <strong>WorkPulse</strong>
                     <span>People &amp; operations</span>
                 </span>
             </a>
@@ -95,11 +166,11 @@
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-grid"></use></svg>
                             <span>Dashboard</span>
                         </a>
-                        <a class="wp-nav-link @NavClass("Employees", "Index", "Details", "Create", "Timesheet", "Provisioned")" asp-controller="Employees" asp-action="Index">
+                        <a class="wp-nav-link @NavClass("Employees", "Index", "Details", "Create", "Provisioned")" asp-controller="Employees" asp-action="Index">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-people"></use></svg>
                             <span>Employees</span>
                         </a>
-                        <a class="wp-nav-link @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="WorkLogs" asp-action="Create">
+                        <a class="wp-nav-link @NavClass("Employees", "Timesheet") @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="Employees" asp-action="Index" asp-route-sort="overtime">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-clock"></use></svg>
                             <span>Working Hours</span>
                         </a>
@@ -115,14 +186,18 @@
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-file"></use></svg>
                             <span>Payroll Export</span>
                         </a>
+                        <a class="wp-nav-link" asp-controller="Home" asp-action="Index" asp-fragment="department-overview">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-building"></use></svg>
+                            <span>Department Overview</span>
+                        </a>
                     }
-                    else
+                    else if (isEmployee)
                     {
                         <a class="wp-nav-link @NavClass("Dashboard", "Index")" asp-controller="Dashboard" asp-action="Index">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-grid"></use></svg>
                             <span>Dashboard</span>
                         </a>
-                        <a class="wp-nav-link @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="WorkLogs" asp-action="Create">
+                        <a class="wp-nav-link" asp-controller="Dashboard" asp-action="Index" asp-fragment="recent-work-heading">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-clock"></use></svg>
                             <span>My Working Hours</span>
                         </a>
@@ -147,14 +222,14 @@
 
                 <div class="wp-sidebar-footer">
                     <span class="wp-sidebar-status" aria-hidden="true"></span>
-                    <span>Workspace active</span>
+                    <span>Secure workspace</span>
                 </div>
             }
             else
             {
                 <div class="wp-sidebar-public-copy">
                     <p class="wp-eyebrow">People &amp; operations</p>
-                    <p>One calm place to manage work, time, and leave.</p>
+                    <p>A thoughtful workspace for growing teams.</p>
                 </div>
                 <a class="wp-nav-link" asp-controller="Home" asp-action="Privacy">
                     <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-file"></use></svg>
@@ -174,8 +249,26 @@
                             <svg aria-hidden="true"><use href="#wp-icon-menu"></use></svg>
                         </button>
                     }
-                    <div>
-                        <p class="wp-topbar-kicker">@(isAuthenticated ? "WORKSPACE" : "WELCOME TO WORKPULSE")</p>
+                    <div class="wp-page-context">
+                        @if (showBackLink)
+                        {
+                            <a class="wp-topbar-back" href="@backUrl">
+                                <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-back"></use></svg>
+                                <span>Back to @backLabel</span>
+                            </a>
+                        }
+                        <nav class="wp-breadcrumbs" aria-label="Breadcrumb">
+                            @if (isLandingPage)
+                            {
+                                <span aria-current="page">@pageTitle</span>
+                            }
+                            else
+                            {
+                                <a href="@homeUrl">@(isAuthenticated ? "Workspace" : "Home")</a>
+                                <span aria-hidden="true">/</span>
+                                <span aria-current="page">@pageTitle</span>
+                            }
+                        </nav>
                         <p class="wp-topbar-context">
                             @(isAuthenticated ? workspaceLabel : "People & operations")
                             <span aria-hidden="true"> · </span>
@@ -184,6 +277,13 @@
                     </div>
                 </div>
                 <div class="wp-topbar-actions">
+                    @if (isAuthenticated)
+                    {
+                        <span class="wp-notification-indicator" aria-label="No new notifications" title="No new notifications">
+                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-bell"></use></svg>
+                            <span class="visually-hidden">No new notifications</span>
+                        </span>
+                    }
                     @if (isAuthenticated && isManager)
                     {
                         <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-accent wp-topbar-cta">Export payroll</a>
@@ -201,28 +301,27 @@
                 {
                     <div class="alert alert-success alert-dismissible fade show" role="status">
                         @message
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-dismiss-alert aria-label="Close"></button>
                     </div>
                 }
                 @if (TempData["Error"] is string error)
                 {
                     <div class="alert alert-danger alert-dismissible fade show" role="alert">
                         @error
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-dismiss-alert aria-label="Close"></button>
                     </div>
                 }
                 @RenderBody()
             </main>
 
             <footer class="wp-footer">
-                <span>&copy; @DateTime.Today.Year WorkPulse</span>
+                <span>&copy; @DateTime.Today.Year SkillPledge</span>
                 <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
             </footer>
         </div>
     </div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

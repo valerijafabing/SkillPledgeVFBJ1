@@ -21,22 +21,22 @@
 
     <nav class="wp-quick-actions mb-4" aria-label="Quick actions">
         <a asp-controller="LeaveRequests" asp-action="Create" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">+</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-plus"></use></svg></span>
             <span><strong>Request leave</strong><small>Plan time away</small></span>
         </a>
         <a asp-controller="WorkLogs" asp-action="Create" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">↗</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-clock"></use></svg></span>
             <span><strong>Log working hours</strong><small>Add a completed shift</small></span>
         </a>
         <a asp-controller="Employees"
            asp-action="Timesheet"
            asp-route-id="@Model.Employee.EmployeeId"
            class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">◷</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-file"></use></svg></span>
             <span><strong>View timesheet</strong><small>Review your records</small></span>
         </a>
         <a asp-controller="LeaveRequests" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">▤</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
             <span><strong>Leave requests</strong><small>Check request status</small></span>
         </a>
     </nav>

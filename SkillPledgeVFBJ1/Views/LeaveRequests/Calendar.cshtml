@@ -76,7 +76,10 @@ else
                             <div class="small fw-normal">@day.Date.ToString("ddd")</div>
                             @if (day.OverlapDepartments.Count > 0)
                             {
-                                <div class="overlap-label"><span aria-hidden="true">⚠</span> Overlap</div>
+                                <div class="overlap-label">
+                                    <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-warning"></use></svg>
+                                    Overlap
+                                </div>
                             }
                         </th>
                     }

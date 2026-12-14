@@ -15,23 +15,23 @@
 
     <nav class="wp-quick-actions mb-4" aria-label="Department quick actions">
         <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">♙</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-people"></use></svg></span>
             <span><strong>Manage employees</strong><small>View your department team</small></span>
         </a>
         <a asp-controller="LeaveRequests" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">✓</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
             <span><strong>Review leave requests</strong><small>See all team requests</small></span>
         </a>
         <a asp-controller="LeaveRequests" asp-action="LeaveCalendar" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">▦</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
             <span><strong>Team calendar</strong><small>Plan department coverage</small></span>
         </a>
         <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">◷</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-clock"></use></svg></span>
             <span><strong>Working-hour reports</strong><small>Open team timesheets</small></span>
         </a>
         <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true">⇩</span>
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-file"></use></svg></span>
             <span><strong>Export payroll</strong><small>Download this month's data</small></span>
         </a>
     </nav>
