@@ -1,6 +1,8 @@
 @model SkillPledgeVFBJ1.ViewModels.EmployeeProvisionedViewModel
 @{
     ViewData["Title"] = "Employee account created";
+    ViewData["BackUrl"] = Url.Action("Index", "Employees");
+    ViewData["BackLabel"] = "Employees";
 }
 
 <h1>Employee account created</h1>

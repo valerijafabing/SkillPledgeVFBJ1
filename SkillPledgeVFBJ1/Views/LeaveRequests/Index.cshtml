@@ -1,6 +1,9 @@
 @model SkillPledgeVFBJ1.ViewModels.LeaveRequestListViewModel
 @{
     ViewData["Title"] = "Leave requests";
+    ViewData["BackUrl"] = Url.Action(User.IsInRole("Manager") ? "Index" : "Index",
+        User.IsInRole("Manager") ? "Home" : "Dashboard");
+    ViewData["BackLabel"] = "Dashboard";
     var isManager = User.IsInRole("Manager");
     var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     var reviewerNames = ViewData["ReviewerNames"] as IReadOnlyDictionary<string, string>
@@ -12,22 +15,13 @@
     <a asp-action="Create" class="btn btn-accent">Request leave</a>
 </div>
 
-@if (TempData["ErrorMessage"] is string errorMessage)
-{
-    <div class="alert alert-danger" role="alert">@errorMessage</div>
-}
-@if (TempData["StatusMessage"] is string statusMessage)
-{
-    <div class="alert alert-success" role="status">@statusMessage</div>
-}
-
 @if (Model.Requests.Count == 0)
 {
-    <div class="wp-empty-state">
-        <h2 class="h5">No leave requests yet</h2>
-        <p class="text-muted mb-3">Your submitted requests will appear here.</p>
-        <a asp-action="Create" class="btn btn-accent">Request leave</a>
-    </div>
+    ViewData["EmptyStateTitle"] = "You're all caught up.";
+    ViewData["EmptyStateMessage"] = "Your submitted requests will appear here.";
+    ViewData["EmptyStateActionText"] = "Request leave";
+    ViewData["EmptyStateActionUrl"] = Url.Action("Create", "LeaveRequests");
+    <partial name="_EmptyState" />
 }
 else
 {
@@ -89,10 +83,10 @@ else
                         <td class="text-nowrap">
                             @if (isManager && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
                             {
-                                <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="d-inline">
+                                <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="d-inline" data-confirm="Approve this leave request?">
                                     <button type="submit" class="btn btn-accent btn-sm">Approve</button>
                                 </form>
-                                <form asp-action="Reject" method="post" class="d-inline">
+                                <form asp-action="Reject" method="post" class="d-inline" data-confirm="Reject this leave request?">
                                     <input type="hidden" name="Id" value="@request.Id" />
                                     <input type="text"
                                            name="RejectionReason"

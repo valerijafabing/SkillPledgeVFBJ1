@@ -1,6 +1,8 @@
 @model SkillPledgeVFBJ1.Models.WorkLog
 @{
     ViewData["Title"] = "Delete work log";
+    ViewData["BackUrl"] = Url.Action("Details", "Employees", new { id = Model.EmployeeId });
+    ViewData["BackLabel"] = "Employee profile";
 }
 
 <h1>Delete work log</h1>
@@ -18,7 +20,7 @@
         <dd class="col-sm-9">@((Model.EndTime - Model.StartTime).TotalHours.ToString("0.##")) hours</dd>
     </dl>
 
-    <form asp-action="Delete" method="post">
+    <form asp-action="Delete" method="post" data-confirm="Delete this work log? This action cannot be undone.">
         <input type="hidden" asp-for="Id" />
         <button type="submit" class="btn btn-danger">Delete work log</button>
         <a asp-controller="Employees" asp-action="Details" asp-route-id="@Model.EmployeeId" class="btn btn-outline-secondary">Cancel</a>

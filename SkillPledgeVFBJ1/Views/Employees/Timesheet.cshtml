@@ -2,12 +2,16 @@
 @model TimesheetViewModel
 @{
     ViewData["Title"] = "Monthly Timesheet";
+    var employeeId = Context.Request.RouteValues["id"];
+    ViewData["BackUrl"] = Url.Action("Details", "Employees", new { id = employeeId });
+    ViewData["BackLabel"] = "Employee profile";
 }
 
 <form asp-action="Timesheet"
       asp-route-id="@Context.Request.RouteValues["id"]"
       method="get"
-      class="wp-filter-panel row g-3 align-items-end mb-4 timesheet-filter">
+      class="wp-filter-panel row g-3 align-items-end mb-4 timesheet-filter"
+      data-submit-feedback>
     <div class="col-auto">
         <label for="year" class="form-label">Year</label>
         <input id="year" name="year" type="number" min="1" max="9999" class="form-control" value="@Model.Year" />
@@ -75,13 +79,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Model.WorkLogs.Count == 0)
-                    {
-                        <tr>
-                            <td colspan="7" class="text-center text-muted">No work logs for this month.</td>
-                        </tr>
-                    }
-                    else
+                    @if (Model.WorkLogs.Count > 0)
                     {
                         @foreach (var log in Model.WorkLogs)
                         {
@@ -107,6 +105,12 @@
                 </tfoot>
             </table>
         </div>
+        @if (Model.WorkLogs.Count == 0)
+        {
+            ViewData["EmptyStateTitle"] = "No working hours recorded yet.";
+            ViewData["EmptyStateMessage"] = "There are no work logs for this month.";
+            <partial name="_EmptyState" />
+        }
     </section>
 
     <section class="mb-5" aria-labelledby="timesheet-approved-leave">

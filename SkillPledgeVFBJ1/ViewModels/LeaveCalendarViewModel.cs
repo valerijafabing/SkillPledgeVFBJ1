@@ -11,13 +11,29 @@ public class LeaveCalendarViewModel
 
     public string MonthLabel { get; init; } = string.Empty;
 
+    public string PeriodLabel { get; init; } = string.Empty;
+
+    public string ViewMode { get; init; } = "month";
+
+    public DateOnly SelectedDate { get; init; }
+
+    public DateOnly Today { get; init; }
+
     public int? DepartmentId { get; init; }
+
+    public int? LeaveTypeId { get; init; }
 
     public IReadOnlyList<LeaveCalendarDepartmentViewModel> Departments { get; init; } = [];
 
     public IReadOnlyList<LeaveCalendarDayViewModel> Days { get; init; } = [];
 
+    public IReadOnlyList<LeaveCalendarRequestViewModel> Requests { get; init; } = [];
+
+    public IReadOnlyList<SelectListItem> LeaveTypeOptions { get; init; } = [];
+
     public bool HasPreviousMonth { get; init; }
+
+    public bool HasPreviousPeriod { get; init; }
 
     public int PreviousYear { get; init; }
 
@@ -25,16 +41,21 @@ public class LeaveCalendarViewModel
 
     public bool HasNextMonth { get; init; }
 
+    public bool HasNextPeriod { get; init; }
+
     public int NextYear { get; init; }
 
     public int NextMonth { get; init; }
+
+    public DateOnly PreviousDate { get; init; }
+
+    public DateOnly NextDate { get; init; }
 
     public IReadOnlyList<SelectListItem> DepartmentOptions => Departments
         .Select(department => new SelectListItem(
             department.Name,
             department.Id.ToString(),
             department.Id == DepartmentId))
-        .Prepend(new SelectListItem("All departments", string.Empty, !DepartmentId.HasValue))
         .ToList();
 }
 
@@ -53,6 +74,8 @@ public class LeaveCalendarEmployeeViewModel
 
     public string Name { get; init; } = string.Empty;
 
+    public string Initials { get; init; } = string.Empty;
+
     public IReadOnlyDictionary<int, LeaveCalendarCellViewModel> CellsByDay { get; init; } =
         new Dictionary<int, LeaveCalendarCellViewModel>();
 }
@@ -60,6 +83,8 @@ public class LeaveCalendarEmployeeViewModel
 public class LeaveCalendarDayViewModel
 {
     public DateOnly Date { get; init; }
+
+    public bool IsToday { get; init; }
 
     public IReadOnlyList<string> OverlapDepartments { get; init; } = [];
 
@@ -83,6 +108,16 @@ public class LeaveCalendarRequestViewModel
 
     public string DepartmentName { get; init; } = string.Empty;
 
+    public string EmployeeName { get; init; } = string.Empty;
+
+    public string EmployeeFirstName { get; init; } = string.Empty;
+
+    public string EmployeeLastName { get; init; } = string.Empty;
+
+    public string EmployeeInitials { get; init; } = string.Empty;
+
+    public int LeaveTypeId { get; init; }
+
     public DateOnly StartDate { get; init; }
 
     public DateOnly EndDate { get; init; }
@@ -90,4 +125,6 @@ public class LeaveCalendarRequestViewModel
     public string LeaveTypeName { get; init; } = string.Empty;
 
     public LeaveStatus Status { get; init; }
+
+    public bool HasDepartmentOverlap { get; init; }
 }

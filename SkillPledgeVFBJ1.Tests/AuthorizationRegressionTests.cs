@@ -112,6 +112,73 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
+    public async Task Manager_calendar_modes_filter_leave_types_and_keep_overlap_warnings()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var annualLeave = await fixture.Context.LeaveTypes.SingleAsync();
+        var personalLeave = new LeaveType
+        {
+            Name = "Personal leave",
+            DeductsFromVacation = false
+        };
+        fixture.Context.LeaveTypes.Add(personalLeave);
+        await fixture.Context.SaveChangesAsync();
+
+        var managerEmployeeId = await fixture.Context.Employees
+            .Where(employee => employee.UserId == fixture.ManagerUser.Id)
+            .Select(employee => employee.Id)
+            .SingleAsync();
+        var date = DateOnly.FromDateTime(DateTime.Today);
+        fixture.Context.LeaveRequests.AddRange(
+            new LeaveRequest
+            {
+                EmployeeId = fixture.Employee.Id,
+                LeaveTypeId = annualLeave.Id,
+                StartDate = date,
+                EndDate = date,
+                WorkingDaysCount = 1,
+                Status = LeaveStatus.Pending
+            },
+            new LeaveRequest
+            {
+                EmployeeId = managerEmployeeId,
+                LeaveTypeId = personalLeave.Id,
+                StartDate = date,
+                EndDate = date,
+                WorkingDaysCount = 1,
+                Status = LeaveStatus.Approved
+            });
+        await fixture.Context.SaveChangesAsync();
+
+        var controller = fixture.CreateLeaveRequestsController(fixture.ManagerUser);
+        var weekResult = Assert.IsType<ViewResult>(await controller.LeaveCalendar(
+            year: null,
+            month: null,
+            departmentId: null,
+            view: "week",
+            selectedDate: date));
+        var weekModel = Assert.IsType<LeaveCalendarViewModel>(weekResult.Model);
+        Assert.Equal("week", weekModel.ViewMode);
+        Assert.Contains(weekModel.Requests, request => request.LeaveTypeId == annualLeave.Id);
+        Assert.Contains(weekModel.Requests, request => request.LeaveTypeId == personalLeave.Id);
+
+        var filteredResult = Assert.IsType<ViewResult>(await controller.LeaveCalendar(
+            year: null,
+            month: null,
+            departmentId: null,
+            view: "list",
+            selectedDate: date,
+            leaveTypeId: annualLeave.Id));
+        var filteredModel = Assert.IsType<LeaveCalendarViewModel>(filteredResult.Model);
+        var filteredRequest = Assert.Single(filteredModel.Requests);
+        Assert.Equal(annualLeave.Id, filteredRequest.LeaveTypeId);
+        Assert.True(filteredRequest.HasDepartmentOverlap);
+        Assert.Contains(
+            fixture.EngineeringDepartment.Name,
+            filteredModel.Days.Single(day => day.Date == date).OverlapDepartments);
+    }
+
+    [Fact]
     public async Task Manager_payroll_export_excludes_other_departments()
     {
         await using var fixture = await AuthFixture.CreateAsync();

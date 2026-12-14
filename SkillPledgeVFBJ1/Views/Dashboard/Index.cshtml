@@ -103,8 +103,11 @@
                     <h2 class="h4 mb-2" id="shift-clock-heading">Current shift</h2>
                     @if (Model.ClockMessage is not null)
                     {
-                        <div class="alert @(Model.ClockMessageIsError ? "alert-danger" : "alert-success") mb-3"
-                             role="@(Model.ClockMessageIsError ? "alert" : "status")">@Model.ClockMessage</div>
+                        <div class="wp-toast-stack">
+                            <div class="alert @(Model.ClockMessageIsError ? "alert-danger" : "alert-success") wp-toast mb-3"
+                                 role="@(Model.ClockMessageIsError ? "alert" : "status")"
+                                 data-toast>@Model.ClockMessage</div>
+                        </div>
                     }
                     @if (Model.ClockInStartedAt.HasValue)
                     {
@@ -220,9 +223,11 @@
                 </div>
                 @if (Model.UpcomingApprovedLeave.Count == 0)
                 {
-                    <div class="wp-empty-state">
-                        <p class="text-muted mb-0">You have no current or upcoming approved leave.</p>
-                    </div>
+                    ViewData["EmptyStateTitle"] = "Nothing planned yet.";
+                    ViewData["EmptyStateMessage"] = "You have no current or upcoming approved leave.";
+                    ViewData["EmptyStateActionText"] = "Request leave";
+                    ViewData["EmptyStateActionUrl"] = Url.Action("Create", "LeaveRequests");
+                    <partial name="_EmptyState" />
                 }
                 else
                 {
@@ -268,10 +273,11 @@
         </div>
         @if (Model.RecentActivity.Count == 0)
         {
-            <div class="wp-empty-state">
-                <p class="text-muted mb-2">Your work logs and leave requests will appear here.</p>
-                <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log working hours</a>
-            </div>
+            ViewData["EmptyStateTitle"] = "No working hours recorded yet.";
+            ViewData["EmptyStateMessage"] = "Your work logs and leave requests will appear here.";
+            ViewData["EmptyStateActionText"] = "Log working hours";
+            ViewData["EmptyStateActionUrl"] = Url.Action("Create", "WorkLogs");
+            <partial name="_EmptyState" />
         }
         else
         {
@@ -317,7 +323,8 @@
                                 <form asp-controller="LeaveRequests"
                                       asp-action="Withdraw"
                                       asp-route-id="@leaveRequest.Id"
-                                      method="post">
+                                      method="post"
+                                      data-confirm="Withdraw this pending leave request?">
                                     <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Dashboard")" />
                                     <button type="submit" class="btn btn-outline-danger btn-sm">Withdraw</button>
                                 </form>

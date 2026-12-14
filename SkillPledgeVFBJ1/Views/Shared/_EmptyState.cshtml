@@ -1,0 +1,21 @@
+@{
+    var title = ViewData["EmptyStateTitle"] as string ?? "Nothing to show yet.";
+    var message = ViewData["EmptyStateMessage"] as string ?? string.Empty;
+    var actionText = ViewData["EmptyStateActionText"] as string;
+    var actionUrl = ViewData["EmptyStateActionUrl"] as string;
+    var safeActionUrl = !string.IsNullOrWhiteSpace(actionUrl) && Url.IsLocalUrl(actionUrl)
+        ? actionUrl
+        : null;
+}
+
+<div class="wp-empty-state" role="status">
+    <h2 class="h5">@title</h2>
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <p class="text-muted mb-0">@message</p>
+    }
+    @if (safeActionUrl is not null && !string.IsNullOrWhiteSpace(actionText))
+    {
+        <a class="btn btn-primary mt-3" href="@safeActionUrl">@actionText</a>
+    }
+</div>

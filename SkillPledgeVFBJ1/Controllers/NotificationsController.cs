@@ -37,6 +37,7 @@ public sealed class NotificationsController(
             return NotFound();
         }
 
+        TempData["StatusMessage"] = "Notification marked as read.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -51,6 +52,7 @@ public sealed class NotificationsController(
         }
 
         await notificationService.MarkAllAsReadAsync(user.Id);
+        TempData["StatusMessage"] = "All notifications marked as read.";
         return RedirectToAction(nameof(Index));
     }
 }

@@ -1,12 +1,14 @@
 @model WorkLogFormViewModel
 @{
     ViewData["Title"] = "Log working hours";
+    ViewData["BackUrl"] = Url.Action("Index", "Dashboard");
+    ViewData["BackLabel"] = "Dashboard";
 }
 
 <h1>Log working hours</h1>
 
-<form asp-action="Create" method="post" class="wp-form-panel">
-    <div asp-validation-summary="All" class="text-danger"></div>
+<form asp-action="Create" method="post" class="wp-form-panel" data-submit-feedback>
+    <div asp-validation-summary="All" class="text-danger" role="alert" aria-live="assertive"></div>
     <partial name="_WorkLogForm" model="Model" />
     <button type="submit" class="btn btn-primary">Save</button>
     <a asp-controller="Employees" asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
