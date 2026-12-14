@@ -19,13 +19,16 @@ public class DashboardQueryServiceTests
             .Options;
         await using var context = new ApplicationDbContext(options);
         var department = new Department { Id = 1, Name = "Engineering", Code = "ENG" };
+        var otherDepartment = new Department { Id = 2, Name = "Design", Code = "DSN" };
         var employee = CreateEmployee("employee-1", "Test", "Employee", department.Id);
         var colleague = CreateEmployee("employee-2", "Other", "Employee", department.Id);
-        context.Departments.Add(department);
+        var employeeOutsideDepartment = CreateEmployee("employee-3", "Private", "Employee", otherDepartment.Id);
+        context.Departments.AddRange(department, otherDepartment);
         context.Users.AddRange(
             CreateUser("employee-1"),
-            CreateUser("employee-2"));
-        context.Employees.AddRange(employee, colleague);
+            CreateUser("employee-2"),
+            CreateUser("employee-3"));
+        context.Employees.AddRange(employee, colleague, employeeOutsideDepartment);
         var leaveType = new LeaveType
         {
             Id = 1,
@@ -35,10 +38,14 @@ public class DashboardQueryServiceTests
         context.LeaveTypes.Add(leaveType);
         context.WorkLogs.AddRange(
             CreateWorkLog(employee.Id, new TimeOnly(8, 0), new TimeOnly(13, 0)),
-            CreateWorkLog(employee.Id, new TimeOnly(14, 0), new TimeOnly(18, 0)));
+            CreateWorkLog(employee.Id, new TimeOnly(14, 0), new TimeOnly(18, 0)),
+            CreateWorkLog(employeeOutsideDepartment.Id, new TimeOnly(8, 0), new TimeOnly(18, 0)));
         context.LeaveRequests.AddRange(
             CreateLeave(employee.Id, leaveType.Id, new DateOnly(2026, 1, 5), LeaveStatus.Approved),
-            CreateLeave(colleague.Id, leaveType.Id, new DateOnly(2026, 1, 5), LeaveStatus.Pending));
+            CreateLeave(employee.Id, leaveType.Id, new DateOnly(2026, 1, 12), LeaveStatus.Pending),
+            CreateLeave(colleague.Id, leaveType.Id, new DateOnly(2026, 1, 5), LeaveStatus.Pending),
+            CreateLeave(colleague.Id, leaveType.Id, new DateOnly(2026, 1, 12), LeaveStatus.Approved),
+            CreateLeave(employeeOutsideDepartment.Id, leaveType.Id, new DateOnly(2026, 1, 5), LeaveStatus.Pending));
         await context.SaveChangesAsync();
 
         var service = new DashboardQueryService(
@@ -50,15 +57,25 @@ public class DashboardQueryServiceTests
         Assert.IsType<DashboardEmployeeViewModel>(model.Employee);
         Assert.Equal(9, model.TotalWorkedHours);
         Assert.Equal(1, model.TotalOvertimeHours);
+        Assert.Equal(9, model.WeeklyWorkedHours);
+        Assert.Equal(9, model.MonthlyWorkedHours);
+        Assert.Equal(1, model.YearToDateOvertimeHours);
         Assert.Equal(19, model.LeaveBalance.RemainingDays);
+        Assert.Equal(1, model.PendingLeaveDays);
+        Assert.Empty(model.UpcomingApprovedLeave);
         Assert.Equal(2, model.WorkLogs.Count);
         Assert.Contains(model.LeaveRequests, request => request.HasDepartmentOverlap);
 
-        var managerHome = await service.GetManagerHomeAsync(department.Id);
+        var managerHome = await service.GetManagerHomeAsync(employee.Id, department.Id);
         Assert.NotNull(managerHome);
-        Assert.Single(managerHome.PendingLeaveApprovals);
-        Assert.Equal(20, managerHome.PendingLeaveApprovals[0].Employee.LeaveBalance.RemainingDays);
-        Assert.Equal(1, managerHome.Departments.Single().MonthlyOvertimeHours);
+        Assert.Equal(2, managerHome.PendingLeaveApprovals.Count);
+        Assert.Equal(2, managerHome.EmployeeCount);
+        Assert.DoesNotContain(managerHome.Employees, item => item.Id == employeeOutsideDepartment.Id);
+        Assert.Equal(1, managerHome.UpcomingAbsenceCount);
+        Assert.Equal(4, managerHome.LeaveRequestCountsByType.Sum());
+        Assert.Equal(8, managerHome.MonthlyRegularHours);
+        Assert.Equal(1, managerHome.MonthlyOvertimeHours);
+        Assert.Null(await service.GetManagerHomeAsync(employeeOutsideDepartment.Id, department.Id));
     }
 
     private static Employee CreateEmployee(

@@ -113,14 +113,15 @@ For approval/rejection checks, use the seeded pending Dev Two request. Run appro
 | T31 | Search for a value that does not match an employee's name or OIB. | The list shows “No employees found.” |  |  |
 | T32 | Request `/Employees?sort=unknown`. | An unsupported sort value falls back to name sorting. |  |  |
 
-## US8 — My WorkPulse dashboard
+## US8 — Role-specific landing dashboards
 
 | ID | Steps | Expected result | Result | Issue |
 |---|---|---|---|---|
-| T33 | Sign in as Dev One and open `/Dashboard`. | “My WorkPulse” shows Dev One's 10 net worked hours, 2 overtime hours, 22 remaining vacation days for 2026, work log, and leave requests. |  |  |
-| T34 | Sign in as Dev Two and open `/Dashboard`. | The dashboard shows Dev Two's own 8-hour work log and pending leave request, not Dev One's records. |  |  |
-| T35 | Sign in as the Manager and open `/Dashboard`. | The dashboard shows the Manager's 8-hour work log, 0 overtime, 25 remaining vacation days, and an empty personal leave-request list. |  |  |
+| T33 | Sign in as Dev One and open `/Dashboard`. | The personal dashboard greets Dev One by name; annual entitlement, used, pending, and remaining leave plus current-week/month hours and year-to-date overtime reflect only Dev One's records. The active-shift control, leave balance, recent work logs, leave activity, and upcoming approved leave render with working quick-action links. |  |  |
+| T34 | Sign in as Dev Two and open `/Dashboard`. | The dashboard shows Dev Two's own profile, work logs, leave requests, balances, and shift state; it does not show Dev One's records. |  |  |
+| T35 | Sign in as the Manager and open `/` or `/Home`. | The manager landing dashboard greets the manager by name and shows only the manager's department, including pending approvals, approved absences, employee summaries, hours, and analytics. Approve/reject submissions retain antiforgery protection and manager-only authorization. |  |  |
 | T36 | While signed out, request `/Dashboard`. | The request redirects to Identity login; dashboard data is not shown. |  |  |
+| T43 | Sign in as an Employee and open `/`. Then use the manager Dashboard navigation link. | Employees are routed to `/Dashboard`; the manager Dashboard link opens `/Home`, preserving the role-specific landing routes. |  |  |
 
 ## US9 — Breaks, daily overtime, and leave years
 

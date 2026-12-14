@@ -8,7 +8,13 @@ public class DashboardViewModel
 
     public IReadOnlyList<DashboardWorkLogViewModel> WorkLogs { get; init; } = [];
 
+    public IReadOnlyList<DashboardWorkLogViewModel> RecentWorkLogs { get; init; } = [];
+
     public IReadOnlyList<DashboardLeaveRequestViewModel> LeaveRequests { get; init; } = [];
+
+    public IReadOnlyList<DashboardLeaveRequestViewModel> RecentLeaveRequests { get; init; } = [];
+
+    public IReadOnlyList<DashboardLeaveRequestViewModel> UpcomingApprovedLeave { get; init; } = [];
 
     public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
 
@@ -17,6 +23,16 @@ public class DashboardViewModel
     public double TotalWorkedHours { get; init; }
 
     public double TotalOvertimeHours { get; init; }
+
+    public double WeeklyWorkedHours { get; init; }
+
+    public double MonthlyWorkedHours { get; init; }
+
+    public double YearToDateOvertimeHours { get; init; }
+
+    public int PendingLeaveDays { get; init; }
+
+    public string Greeting { get; init; } = "Hello";
 
     public DateTime? ClockInStartedAt { get; init; }
 
@@ -29,6 +45,8 @@ public class DashboardViewModel
 
 public class DashboardEmployeeViewModel
 {
+    public int EmployeeId { get; init; }
+
     public string FirstName { get; init; } = string.Empty;
 
     public string LastName { get; init; } = string.Empty;

@@ -18,6 +18,7 @@ public sealed class DashboardQueryService(
             .Where(employee => employee.Id == employeeId)
             .Select(employee => new
             {
+                employee.Id,
                 employee.FirstName,
                 employee.LastName,
                 employee.DepartmentId,
@@ -40,7 +41,8 @@ public sealed class DashboardQueryService(
             .AsNoTracking()
             .Include(request => request.LeaveType)
             .Where(request => request.EmployeeId == employeeId)
-            .OrderByDescending(request => request.StartDate)
+            .OrderByDescending(request => request.CreatedAt)
+            .ThenByDescending(request => request.StartDate)
             .ToListAsync(cancellationToken);
         var overlapByRequestId = await context.LeaveRequests
             .AsNoTracking()
@@ -70,44 +72,71 @@ public sealed class DashboardQueryService(
             LeaveRequests = leaveRequests
         };
         var hourBreakdowns = domainEmployee.CalculateWorkLogHourBreakdowns();
-        var year = timeProvider.GetLocalNow().Year;
+        var localNow = timeProvider.GetLocalNow();
+        var today = DateOnly.FromDateTime(localNow.DateTime);
+        var year = today.Year;
+        var yearStart = new DateOnly(year, 1, 1);
+        var yearEnd = year == 9999 ? DateOnly.MaxValue : new DateOnly(year, 12, 31);
+        var monthStart = new DateOnly(year, today.Month, 1);
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var annualEntitlement = domainEmployee.CalculateAnnualVacationEntitlement(year);
         var usedVacationDays = domainEmployee.CalculateUsedVacationDays(year);
         var remainingVacationDays = domainEmployee.CalculateRemainingVacationDays(year);
         var usedPercentage = annualEntitlement <= 0
             ? 0
             : Math.Clamp((double)usedVacationDays / annualEntitlement * 100, 0, 100);
+        var workLogViewModels = workLogs.Select(workLog => new DashboardWorkLogViewModel
+        {
+            Id = workLog.Id,
+            Date = workLog.Date,
+            StartTime = workLog.StartTime,
+            EndTime = workLog.EndTime,
+            BreakDurationMinutes = workLog.BreakDurationMinutes,
+            DurationHours = workLog.CalculateDurationHours(),
+            RegularHours = hourBreakdowns[workLog].RegularHours,
+            OvertimeHours = hourBreakdowns[workLog].OvertimeHours
+        }).ToList();
+        var leaveRequestViewModels = leaveRequests.Select(request => new DashboardLeaveRequestViewModel
+        {
+            Id = request.Id,
+            LeaveTypeName = request.LeaveType.Name,
+            StartDate = request.StartDate,
+            EndDate = request.EndDate,
+            WorkingDaysCount = request.WorkingDaysCount,
+            Status = request.Status,
+            RejectionReason = request.RejectionReason,
+            HasDepartmentOverlap = overlapByRequestId[request.Id]
+        }).ToList();
+        var pendingLeaveDays = leaveRequests
+            .Where(request =>
+                request.Status == LeaveStatus.Pending &&
+                request.LeaveType.DeductsFromVacation &&
+                request.StartDate <= yearEnd &&
+                request.EndDate >= yearStart)
+            .Sum(request => LeaveRequest.CalculateWorkingDays(
+                request.StartDate < yearStart ? yearStart : request.StartDate,
+                request.EndDate > yearEnd ? yearEnd : request.EndDate));
+        var upcomingApprovedLeave = leaveRequestViewModels
+            .Where(request =>
+                request.Status == LeaveStatus.Approved &&
+                request.EndDate >= today)
+            .OrderBy(request => request.StartDate)
+            .ToList();
 
         return new DashboardViewModel
         {
             Employee = new DashboardEmployeeViewModel
             {
+                EmployeeId = employeeData.Id,
                 FirstName = employeeData.FirstName,
                 LastName = employeeData.LastName,
                 DepartmentName = employeeData.DepartmentName
             },
-            WorkLogs = workLogs.Select(workLog => new DashboardWorkLogViewModel
-            {
-                Id = workLog.Id,
-                Date = workLog.Date,
-                StartTime = workLog.StartTime,
-                EndTime = workLog.EndTime,
-                BreakDurationMinutes = workLog.BreakDurationMinutes,
-                DurationHours = workLog.CalculateDurationHours(),
-                RegularHours = hourBreakdowns[workLog].RegularHours,
-                OvertimeHours = hourBreakdowns[workLog].OvertimeHours
-            }).ToList(),
-            LeaveRequests = leaveRequests.Select(request => new DashboardLeaveRequestViewModel
-            {
-                Id = request.Id,
-                LeaveTypeName = request.LeaveType.Name,
-                StartDate = request.StartDate,
-                EndDate = request.EndDate,
-                WorkingDaysCount = request.WorkingDaysCount,
-                Status = request.Status,
-                RejectionReason = request.RejectionReason,
-                HasDepartmentOverlap = overlapByRequestId[request.Id]
-            }).ToList(),
+            WorkLogs = workLogViewModels,
+            RecentWorkLogs = workLogViewModels.Take(5).ToList(),
+            LeaveRequests = leaveRequestViewModels,
+            RecentLeaveRequests = leaveRequestViewModels.Take(5).ToList(),
+            UpcomingApprovedLeave = upcomingApprovedLeave,
             LeaveBalance = new DashboardLeaveBalanceViewModel
             {
                 Year = year,
@@ -118,15 +147,37 @@ public sealed class DashboardQueryService(
             },
             TotalWorkedHours = domainEmployee.CalculateTotalWorkedHours(),
             TotalOvertimeHours = domainEmployee.CalculateTotalOvertimeHours(),
+            WeeklyWorkedHours = workLogs
+                .Where(workLog => workLog.Date >= weekStart && workLog.Date <= today)
+                .Sum(workLog => workLog.CalculateDurationHours()),
+            MonthlyWorkedHours = workLogs
+                .Where(workLog => workLog.Date >= monthStart && workLog.Date <= today)
+                .Sum(workLog => workLog.CalculateDurationHours()),
+            YearToDateOvertimeHours = domainEmployee.CalculateTotalOvertimeHours(yearStart, today),
+            PendingLeaveDays = pendingLeaveDays,
+            Greeting = GetGreeting(localNow.Hour),
             ClockInStartedAt = activeShift?.StartedAtUtc.LocalDateTime,
             ClockInStartedAtUnixMilliseconds = activeShift?.StartedAtUtc.ToUnixTimeMilliseconds()
         };
     }
 
-    public async Task<HomeViewModel?> GetManagerHomeAsync(
+    public async Task<ManagerDashboardViewModel?> GetManagerHomeAsync(
+        int managerEmployeeId,
         int departmentId,
         CancellationToken cancellationToken = default)
     {
+        var managerFirstName = await context.Employees
+            .AsNoTracking()
+            .Where(employee =>
+                employee.Id == managerEmployeeId &&
+                employee.DepartmentId == departmentId)
+            .Select(employee => employee.FirstName)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (managerFirstName is null)
+        {
+            return null;
+        }
+
         var department = await context.Departments
             .AsNoTracking()
             .Where(item => item.Id == departmentId)
@@ -137,10 +188,28 @@ public sealed class DashboardQueryService(
             return null;
         }
 
-        var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+        var localNow = timeProvider.GetLocalNow();
+        var today = DateOnly.FromDateTime(localNow.DateTime);
         var monthStart = new DateOnly(today.Year, today.Month, 1);
-        var nextMonthStart = monthStart.AddMonths(1);
+        var yearStart = new DateOnly(today.Year, 1, 1);
+        var yearEnd = today.Year == 9999
+            ? DateOnly.MaxValue
+            : new DateOnly(today.Year, 12, 31);
         var absenceHorizon = today.AddDays(14);
+
+        var employees = await context.Employees
+            .AsNoTracking()
+            .Where(employee => employee.DepartmentId == departmentId)
+            .OrderBy(employee => employee.LastName)
+            .ThenBy(employee => employee.FirstName)
+            .Select(employee => new
+            {
+                employee.Id,
+                employee.FirstName,
+                employee.LastName,
+                employee.TotalVacationDays
+            })
+            .ToListAsync(cancellationToken);
 
         var pendingRows = await context.LeaveRequests
             .AsNoTracking()
@@ -156,7 +225,6 @@ public sealed class DashboardQueryService(
                 request.EmployeeId,
                 request.Employee.FirstName,
                 request.Employee.LastName,
-                request.Employee.TotalVacationDays,
                 DepartmentName = request.Employee.Department.Name,
                 LeaveTypeName = request.LeaveType.Name,
                 request.StartDate,
@@ -172,18 +240,11 @@ public sealed class DashboardQueryService(
                     request.EndDate >= otherRequest.StartDate)
             })
             .ToListAsync(cancellationToken);
-        var pendingEmployeeIds = pendingRows
-            .Select(request => request.EmployeeId)
-            .Distinct()
-            .ToArray();
-        var yearStart = new DateOnly(today.Year, 1, 1);
-        var yearEnd = today.Year == 9999
-            ? DateOnly.MaxValue
-            : new DateOnly(today.Year, 12, 31);
+
         var vacationHistory = await context.LeaveRequests
             .AsNoTracking()
             .Where(request =>
-                pendingEmployeeIds.Contains(request.EmployeeId) &&
+                request.Employee.DepartmentId == departmentId &&
                 request.Status == LeaveStatus.Approved &&
                 request.LeaveType.DeductsFromVacation &&
                 request.StartDate <= yearEnd &&
@@ -195,18 +256,15 @@ public sealed class DashboardQueryService(
                 request.EndDate
             })
             .ToListAsync(cancellationToken);
-        var employeeEntitlements = pendingRows
-            .GroupBy(request => request.EmployeeId)
-            .ToDictionary(group => group.Key, group => group.First().TotalVacationDays);
-        var employeeBalances = employeeEntitlements.ToDictionary(
-            item => item.Key,
-            item =>
+        var employeeBalances = employees.ToDictionary(
+            employee => employee.Id,
+            employee =>
             {
-                var employee = new Employee
+                var domainEmployee = new Employee
                 {
-                    TotalVacationDays = item.Value,
+                    TotalVacationDays = employee.TotalVacationDays,
                     LeaveRequests = vacationHistory
-                        .Where(request => request.EmployeeId == item.Key)
+                        .Where(request => request.EmployeeId == employee.Id)
                         .Select(request => new LeaveRequest
                         {
                             StartDate = request.StartDate,
@@ -216,14 +274,14 @@ public sealed class DashboardQueryService(
                         })
                         .ToList()
                 };
-                var entitlement = employee.CalculateAnnualVacationEntitlement(today.Year);
-                var used = employee.CalculateUsedVacationDays(today.Year);
+                var entitlement = domainEmployee.CalculateAnnualVacationEntitlement(today.Year);
+                var used = domainEmployee.CalculateUsedVacationDays(today.Year);
                 return new DashboardLeaveBalanceViewModel
                 {
                     Year = today.Year,
                     EntitlementDays = entitlement,
                     UsedDays = used,
-                    RemainingDays = employee.CalculateRemainingVacationDays(today.Year),
+                    RemainingDays = domainEmployee.CalculateRemainingVacationDays(today.Year),
                     UsedPercentage = entitlement <= 0
                         ? 0
                         : Math.Clamp((double)used / entitlement * 100, 0, 100)
@@ -261,6 +319,7 @@ public sealed class DashboardQueryService(
             .ThenBy(request => request.Employee.FirstName)
             .Select(request => new ApprovedAbsenceViewModel
             {
+                EmployeeId = request.EmployeeId,
                 EmployeeName = request.Employee.FirstName + " " + request.Employee.LastName,
                 LeaveTypeName = request.LeaveType.Name,
                 StartDate = request.StartDate,
@@ -269,47 +328,54 @@ public sealed class DashboardQueryService(
                 Status = request.Status
             })
             .ToListAsync(cancellationToken);
+        var employeesOnLeave = absences
+            .Where(absence => absence.StartDate <= today && absence.EndDate >= today)
+            .Select(absence => absence.EmployeeId)
+            .Distinct()
+            .ToHashSet();
+        var upcomingAbsenceCount = absences
+            .Where(absence => absence.StartDate > today)
+            .Select(absence => absence.EmployeeId)
+            .Distinct()
+            .Count();
 
         var monthlyWorkLogs = await context.WorkLogs
             .AsNoTracking()
             .Where(workLog =>
                 workLog.Employee.DepartmentId == departmentId &&
                 workLog.Date >= monthStart &&
-                workLog.Date < nextMonthStart)
+                workLog.Date <= today)
             .ToListAsync(cancellationToken);
         var monthlyHoursByEmployee = monthlyWorkLogs
             .GroupBy(workLog => workLog.EmployeeId)
-            .Select(group =>
-            {
-                var employee = new Employee { WorkLogs = group.ToList() };
-                return new
+            .ToDictionary(
+                group => group.Key,
+                group =>
                 {
-                    EmployeeId = group.Key,
-                    RegularHours = employee.CalculateTotalRegularHours(),
-                    OvertimeHours = employee.CalculateTotalOvertimeHours()
+                    var domainEmployee = new Employee { WorkLogs = group.ToList() };
+                    return new
+                    {
+                        RegularHours = domainEmployee.CalculateTotalRegularHours(),
+                        OvertimeHours = domainEmployee.CalculateTotalOvertimeHours()
+                    };
+                });
+        var departmentEmployees = employees
+            .Select(employee =>
+            {
+                var monthlyHours = monthlyHoursByEmployee.GetValueOrDefault(employee.Id);
+                return new DepartmentEmployeeSummaryViewModel
+                {
+                    Id = employee.Id,
+                    FirstName = employee.FirstName,
+                    LastName = employee.LastName,
+                    IsOnLeaveToday = employeesOnLeave.Contains(employee.Id),
+                    LeaveBalance = employeeBalances[employee.Id],
+                    MonthlyRegularHours = monthlyHours?.RegularHours ?? 0,
+                    MonthlyOvertimeHours = monthlyHours?.OvertimeHours ?? 0
                 };
             })
             .ToList();
-        var currentLeaveRequests = await context.LeaveRequests
-            .AsNoTracking()
-            .Where(request =>
-                request.Employee.DepartmentId == departmentId &&
-                (request.Status == LeaveStatus.Pending ||
-                 request.Status == LeaveStatus.Approved) &&
-                request.StartDate <= today &&
-                request.EndDate >= today)
-            .Select(request => new
-            {
-                request.Id,
-                HasOverlap = context.LeaveRequests.Any(otherRequest =>
-                    otherRequest.Id != request.Id &&
-                    otherRequest.Employee.DepartmentId == departmentId &&
-                    (otherRequest.Status == LeaveStatus.Pending ||
-                     otherRequest.Status == LeaveStatus.Approved) &&
-                    otherRequest.StartDate <= today &&
-                    otherRequest.EndDate >= today)
-            })
-            .ToListAsync(cancellationToken);
+
         var leaveTypeRequests = await context.LeaveTypes
             .AsNoTracking()
             .OrderBy(leaveType => leaveType.Name)
@@ -320,38 +386,37 @@ public sealed class DashboardQueryService(
                     request.Employee.DepartmentId == departmentId)
             })
             .ToListAsync(cancellationToken);
-        var employeeCount = await context.Employees
-            .AsNoTracking()
-            .CountAsync(employee => employee.DepartmentId == departmentId, cancellationToken);
-        var departmentOverview = new DepartmentOverviewViewModel
-        {
-            Name = department.Name,
-            EmployeeCount = employeeCount,
-            HasCurrentLeaveOverlap = currentLeaveRequests.Any(request => request.HasOverlap),
-            MonthlyRegularHours = monthlyHoursByEmployee.Sum(item => item.RegularHours),
-            MonthlyOvertimeHours = monthlyHoursByEmployee.Sum(item => item.OvertimeHours)
-        };
-        var absencesByDepartment = absences.Count == 0
-            ? Array.Empty<DepartmentAbsenceGroupViewModel>()
-            : new[]
-            {
-                new DepartmentAbsenceGroupViewModel
-                {
-                    DepartmentName = department.Name,
-                    Absences = absences
-                }
-            };
 
-        return new HomeViewModel
+        var monthlyRegularHours = departmentEmployees.Sum(employee => employee.MonthlyRegularHours);
+        var monthlyOvertimeHours = departmentEmployees.Sum(employee => employee.MonthlyOvertimeHours);
+        var employeeCount = employees.Count;
+        var employeesOnLeaveCount = employeesOnLeave.Count;
+
+        return new ManagerDashboardViewModel
         {
+            Greeting = GetGreeting(localNow.Hour),
+            ManagerFirstName = managerFirstName,
+            DepartmentName = department.Name,
+            EmployeeCount = employeeCount,
+            PendingLeaveCount = pendingApprovals.Count,
+            EmployeesOnLeaveCount = employeesOnLeaveCount,
+            UpcomingAbsenceCount = upcomingAbsenceCount,
+            MonthlyRegularHours = monthlyRegularHours,
+            MonthlyOvertimeHours = monthlyOvertimeHours,
+            Employees = departmentEmployees,
             PendingLeaveApprovals = pendingApprovals,
-            AbsencesByDepartment = absencesByDepartment,
-            Departments = [departmentOverview],
+            UpcomingAbsences = absences,
             DepartmentChartLabels = [department.Name],
-            RegularHoursByDepartment = [departmentOverview.MonthlyRegularHours],
-            OvertimeHoursByDepartment = [departmentOverview.MonthlyOvertimeHours],
+            RegularHoursByDepartment = [monthlyRegularHours],
+            OvertimeHoursByDepartment = [monthlyOvertimeHours],
+            EmployeeCountsByDepartment = [employeeCount],
+            EmployeesOnLeaveByDepartment = [employeesOnLeaveCount],
             LeaveTypeChartLabels = leaveTypeRequests.Select(item => item.Name).ToList(),
             LeaveRequestCountsByType = leaveTypeRequests.Select(item => item.RequestCount).ToList()
         };
     }
+
+    private static string GetGreeting(int hour) =>
+        hour < 12 ? "Good morning" :
+        hour < 18 ? "Good afternoon" : "Good evening";
 }

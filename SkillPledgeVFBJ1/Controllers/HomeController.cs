@@ -45,6 +45,7 @@ namespace SkillPledgeVFBJ1.Controllers
                 }
 
                 var dashboard = await _dashboardQueryService.GetManagerHomeAsync(
+                    manager.EmployeeId,
                     manager.DepartmentId);
                 return dashboard is null ? NotFound() : View(dashboard);
             }
