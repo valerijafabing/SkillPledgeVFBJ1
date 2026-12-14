@@ -13,6 +13,8 @@ namespace SkillPledgeVFBJ1.Data
         public DbSet<WorkLog> WorkLogs => Set<WorkLog>();
         public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
         public DbSet<ActiveShift> ActiveShifts => Set<ActiveShift>();
+        public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<DashboardWidgetPreference> DashboardWidgetPreferences => Set<DashboardWidgetPreference>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -110,6 +112,32 @@ namespace SkillPledgeVFBJ1.Data
                 .WithOne(employee => employee.ActiveShift)
                 .HasForeignKey<ActiveShift>(activeShift => activeShift.EmployeeId)
                 .OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<Notification>()
+                .Property(notification => notification.NotificationType)
+                .HasConversion<string>()
+                .HasMaxLength(40);
+            builder.Entity<Notification>()
+                .Property(notification => notification.IsRead)
+                .HasDefaultValue(false);
+            builder.Entity<Notification>()
+                .HasIndex(notification => new
+                {
+                    notification.RecipientUserId,
+                    notification.IsRead,
+                    notification.CreatedAtUtc
+                });
+            builder.Entity<Notification>()
+                .HasOne<IdentityUser>()
+                .WithMany()
+                .HasForeignKey(notification => notification.RecipientUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<DashboardWidgetPreference>()
+                .HasKey(preference => new { preference.UserId, preference.WidgetKey });
+            builder.Entity<DashboardWidgetPreference>()
+                .HasOne<IdentityUser>()
+                .WithMany()
+                .HasForeignKey(preference => preference.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

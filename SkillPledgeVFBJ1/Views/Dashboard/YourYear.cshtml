@@ -1,0 +1,80 @@
+@model YourYearViewModel
+@{
+    ViewData["Title"] = "Your year at SkillPledge";
+}
+
+<div class="wp-page-header d-flex justify-content-between align-items-start gap-3">
+    <div>
+        <p class="wp-dashboard-kicker">Your personal summary</p>
+        <h1>Your year at SkillPledge</h1>
+    </div>
+    <a asp-controller="DashboardPreferences" asp-action="Index" class="btn btn-outline-secondary">
+        Personalize dashboard
+    </a>
+</div>
+
+<form asp-action="YourYear" method="get" class="wp-form-panel mb-4">
+    <label for="year" class="form-label">Calendar year</label>
+    <div class="d-flex gap-2">
+        <select id="year" name="year" class="form-select">
+            @foreach (var availableYear in Model.AvailableYears)
+            {
+                if (availableYear == Model.Year)
+                {
+                    <option value="@availableYear" selected>@availableYear</option>
+                }
+                else
+                {
+                    <option value="@availableYear">@availableYear</option>
+                }
+            }
+        </select>
+        <button type="submit" class="btn btn-accent">View year</button>
+    </div>
+</form>
+
+<section class="wp-year-summary-grid wp-year-summary-detail" aria-label="Your personal year summary">
+    <article class="card">
+        <div class="card-body">
+            <p class="wp-stat-label">Total working hours</p>
+            <p class="wp-stat-value">@Model.TotalWorkingHours.ToString("0.##") <span>h</span></p>
+        </div>
+    </article>
+    <article class="card">
+        <div class="card-body">
+            <p class="wp-stat-label">Overtime</p>
+            <p class="wp-stat-value">@Model.OvertimeHours.ToString("0.##") <span>h</span></p>
+        </div>
+    </article>
+    <article class="card">
+        <div class="card-body">
+            <p class="wp-stat-label">Annual leave used</p>
+            <p class="wp-stat-value">@Model.AnnualLeaveDaysUsed <span>days</span></p>
+        </div>
+    </article>
+    <article class="card">
+        <div class="card-body">
+            <p class="wp-stat-label">Work logs</p>
+            <p class="wp-stat-value">@Model.WorkLogCount</p>
+        </div>
+    </article>
+    <article class="card">
+        <div class="card-body">
+            <p class="wp-stat-label">Approved leave requests</p>
+            <p class="wp-stat-value">@Model.ApprovedLeaveRequestCount</p>
+        </div>
+    </article>
+    <article class="card">
+        <div class="card-body">
+            <p class="wp-stat-label">Average hours per recorded workday</p>
+            <p class="wp-stat-value">@Model.AverageHoursPerRecordedWorkday.ToString("0.##") <span>h</span></p>
+        </div>
+    </article>
+</section>
+
+@if (Model.WorkLogCount == 0 && Model.ApprovedLeaveRequestCount == 0)
+{
+    <div class="wp-empty-state mt-4">
+        <p class="text-muted mb-0">No work logs or approved leave requests were recorded for @Model.Year.</p>
+    </div>
+}

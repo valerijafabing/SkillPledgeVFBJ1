@@ -4,6 +4,8 @@ namespace SkillPledgeVFBJ1.ViewModels;
 
 public class ManagerDashboardViewModel
 {
+    public IReadOnlyList<DashboardWidgetPreferenceViewModel> WidgetPreferences { get; set; } = [];
+
     public string Greeting { get; init; } = "Hello";
 
     public string ManagerFirstName { get; init; } = string.Empty;
@@ -55,6 +57,12 @@ public class ManagerDashboardViewModel
     public IReadOnlyList<double> MonthlyOvertimeTrendHours { get; init; } = [];
 
     public IReadOnlyList<ManagerRecentActivityViewModel> RecentActivity { get; init; } = [];
+
+    public bool IsWidgetVisible(string key) =>
+        WidgetPreferences.FirstOrDefault(widget => widget.Key == key)?.IsVisible ?? true;
+
+    public int GetWidgetOrder(string key) =>
+        WidgetPreferences.FirstOrDefault(widget => widget.Key == key)?.SortOrder ?? int.MaxValue;
 }
 
 public class PendingLeaveApprovalViewModel

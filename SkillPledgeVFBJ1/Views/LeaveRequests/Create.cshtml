@@ -5,7 +5,7 @@
 
 <h1>Request annual leave</h1>
 
-<form asp-action="Create" method="post" class="wp-form-panel">
+<form asp-action="Create" method="post" class="wp-form-panel" id="leave-request-form">
     <div asp-validation-summary="All" class="text-danger"></div>
     <div class="mb-3">
         <label asp-for="LeaveTypeId" class="form-label">Leave type</label>
@@ -24,6 +24,19 @@
         <input asp-for="EndDate" type="date" class="form-control" />
         <span asp-validation-for="EndDate" class="text-danger"></span>
     </div>
+    <section class="wp-panel mb-3"
+             id="leave-planner-preview"
+             data-preview-url="@Url.Action("Preview", "LeaveRequests")"
+             aria-live="polite"
+             aria-labelledby="leave-preview-heading">
+        <h2 class="h5" id="leave-preview-heading">Live leave preview</h2>
+        <p class="text-muted mb-0" data-preview-summary>Select dates to preview working days and your balance.</p>
+        <p class="small text-muted mb-0 mt-2">Working days exclude weekends only; no public holiday calendar is applied.</p>
+        <p class="text-warning mb-0 mt-2" data-department-warning hidden>
+            Department overlap warning: another pending or approved leave request covers these dates.
+        </p>
+        <ul class="text-danger mb-0 mt-2" data-validation-messages></ul>
+    </section>
     <div class="mb-3">
         <label asp-for="Reason" class="form-label">Reason (optional)</label>
         <textarea asp-for="Reason" class="form-control" rows="3"></textarea>
@@ -35,4 +48,68 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const form = document.getElementById("leave-request-form");
+            const previewPanel = document.getElementById("leave-planner-preview");
+            if (!form || !previewPanel) {
+                return;
+            }
+
+            const summary = previewPanel.querySelector("[data-preview-summary]");
+            const departmentWarning = previewPanel.querySelector("[data-department-warning]");
+            const validationMessages = previewPanel.querySelector("[data-validation-messages]");
+            let activeRequest;
+
+            const refreshPreview = async () => {
+                const formData = new FormData(form);
+                const query = new URLSearchParams();
+                ["StartDate", "EndDate", "LeaveTypeId"].forEach((key) => {
+                    query.set(key, formData.get(key) || "");
+                });
+
+                if (activeRequest) {
+                    activeRequest.abort();
+                }
+                activeRequest = new AbortController();
+                summary.textContent = "Updating preview…";
+                validationMessages.replaceChildren();
+
+                try {
+                    const response = await fetch(`${previewPanel.dataset.previewUrl}?${query}`, {
+                        headers: { "Accept": "application/json" },
+                        signal: activeRequest.signal
+                    });
+                    if (!response.ok) {
+                        throw new Error("The leave preview could not be loaded.");
+                    }
+
+                    const preview = await response.json();
+                    const dateRange = preview.startDate && preview.endDate
+                        ? `${preview.startDate} – ${preview.endDate}`
+                        : "Date range not selected";
+                    summary.textContent = `${dateRange} · ${preview.workingDays} working days · ` +
+                        `annual balance for ${preview.balanceYear || "selected year"}: ` +
+                        `${preview.currentAnnualLeaveBalance} days · estimated remaining: ` +
+                        `${preview.estimatedRemainingBalance} days`;
+                    departmentWarning.hidden = !preview.hasDepartmentConflict;
+                    preview.validationMessages.forEach((message) => {
+                        const item = document.createElement("li");
+                        item.textContent = message;
+                        validationMessages.append(item);
+                    });
+                } catch (error) {
+                    if (error.name !== "AbortError") {
+                        summary.textContent = "The leave preview is temporarily unavailable.";
+                    }
+                }
+            };
+
+            form.addEventListener("change", (event) => {
+                if (["StartDate", "EndDate", "LeaveTypeId"].includes(event.target.name)) {
+                    refreshPreview();
+                }
+            });
+        })();
+    </script>
 }

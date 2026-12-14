@@ -63,6 +63,116 @@ public sealed class LeaveRequestService(
         };
     }
 
+    public async Task<LeavePlannerPreviewViewModel> PreviewAsync(
+        int employeeId,
+        int? leaveTypeId,
+        DateOnly? startDate,
+        DateOnly? endDate,
+        CancellationToken cancellationToken = default)
+    {
+        var messages = new List<string>();
+        if (!startDate.HasValue || !endDate.HasValue)
+        {
+            messages.Add("Select both dates to preview your leave request.");
+            return new LeavePlannerPreviewViewModel
+            {
+                StartDate = startDate,
+                EndDate = endDate,
+                ValidationMessages = messages
+            };
+        }
+
+        var dateStatus = ValidateRequestDates(startDate.Value, endDate.Value);
+        if (dateStatus != LeaveRequestOperationStatus.Succeeded)
+        {
+            messages.Add(GetValidationMessage(dateStatus));
+            return new LeavePlannerPreviewViewModel
+            {
+                StartDate = startDate,
+                EndDate = endDate,
+                WorkingDays = dateStatus == LeaveRequestOperationStatus.NoWorkingDays
+                    ? 0
+                    : LeaveRequest.CalculateWorkingDays(startDate.Value, endDate.Value),
+                BalanceYear = startDate.Value.Year,
+                ValidationMessages = messages
+            };
+        }
+
+        var leaveType = leaveTypeId.HasValue
+            ? await context.LeaveTypes
+                .AsNoTracking()
+                .SingleOrDefaultAsync(type => type.Id == leaveTypeId.Value, cancellationToken)
+            : null;
+        if (leaveType is null)
+        {
+            messages.Add("Select a valid leave type.");
+        }
+
+        var employee = await context.Employees
+            .AsNoTracking()
+            .Include(item => item.LeaveRequests
+                .Where(request =>
+                    request.Status == LeaveStatus.Pending ||
+                    request.Status == LeaveStatus.Approved))
+            .ThenInclude(request => request.LeaveType)
+            .SingleOrDefaultAsync(item => item.Id == employeeId, cancellationToken);
+        if (employee is null)
+        {
+            messages.Add("Your employee profile could not be found.");
+            return new LeavePlannerPreviewViewModel
+            {
+                StartDate = startDate,
+                EndDate = endDate,
+                WorkingDays = LeaveRequest.CalculateWorkingDays(startDate.Value, endDate.Value),
+                BalanceYear = startDate.Value.Year,
+                ValidationMessages = messages
+            };
+        }
+
+        var hasDepartmentConflict = await HasDepartmentOverlapAsync(
+            employee.DepartmentId,
+            startDate.Value,
+            endDate.Value,
+            excludeEmployeeId: employeeId,
+            excludeRequestId: null,
+            cancellationToken);
+        var currentBalance = employee.CalculateRemainingVacationDays(startDate.Value.Year);
+        var workingDaysInBalanceYear = CountWorkingDaysInYear(
+            startDate.Value,
+            endDate.Value,
+            startDate.Value.Year);
+        var estimatedRemainingBalance = currentBalance -
+            (leaveType?.DeductsFromVacation == true ? workingDaysInBalanceYear : 0);
+
+        var validationStatus = leaveType is null
+            ? LeaveRequestOperationStatus.InvalidLeaveType
+            : ValidateRequest(
+                employee,
+                leaveType,
+                startDate.Value,
+                endDate.Value,
+                hasDepartmentConflict,
+                excludeRequestId: null);
+        if (validationStatus != LeaveRequestOperationStatus.Succeeded &&
+            !messages.Contains(GetValidationMessage(validationStatus), StringComparer.Ordinal))
+        {
+            messages.Add(GetValidationMessage(validationStatus));
+        }
+
+        return new LeavePlannerPreviewViewModel
+        {
+            StartDate = startDate,
+            EndDate = endDate,
+            WorkingDays = LeaveRequest.CalculateWorkingDays(startDate.Value, endDate.Value),
+            BalanceYear = startDate.Value.Year,
+            CurrentAnnualLeaveBalance = currentBalance,
+            EstimatedRemainingBalance = estimatedRemainingBalance,
+            HasDepartmentConflict = hasDepartmentConflict,
+            IsValid = validationStatus == LeaveRequestOperationStatus.Succeeded,
+            ValidationMessages = messages
+        };
+    }
+
     public async Task<LeaveRequestOperationResult> CreateAsync(
         int employeeId,
         int leaveTypeId,
@@ -127,29 +237,38 @@ public sealed class LeaveRequestService(
             return Result(LeaveRequestOperationStatus.NotFound);
         }
 
-        if (employee.HasPersonalLeaveOverlap(startDate, endDate))
+        var departmentOverlap = await HasDepartmentOverlapAsync(
+            departmentId.Value,
+            startDate,
+            endDate,
+            excludeEmployeeId: employeeId,
+            excludeRequestId: null,
+            cancellationToken: cancellationToken);
+        var validationStatus = ValidateRequest(
+            employee,
+            leaveType,
+            startDate,
+            endDate,
+            departmentOverlap,
+            excludeRequestId: null);
+        if (validationStatus != LeaveRequestOperationStatus.Succeeded)
         {
-            return Result(LeaveRequestOperationStatus.PersonalOverlap);
+            if (validationStatus == LeaveRequestOperationStatus.DepartmentOverlap)
+            {
+                await NotifyDepartmentManagersAsync(
+                    departmentId.Value,
+                    NotificationType.DepartmentStaffingConflict,
+                    $"{employee.FirstName} {employee.LastName} requested leave from {startDate:MMM d, yyyy} to {endDate:MMM d, yyyy}, overlapping existing department leave.",
+                    "department-calendar",
+                    cancellationToken);
+                await context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return Result(validationStatus);
         }
 
-        if (await HasDepartmentOverlapAsync(
-                departmentId.Value,
-                startDate,
-                endDate,
-                excludeEmployeeId: employeeId,
-                excludeRequestId: null,
-                cancellationToken: cancellationToken))
-        {
-            return Result(LeaveRequestOperationStatus.DepartmentOverlap);
-        }
-
-        if (leaveType.DeductsFromVacation &&
-            !employee.HasSufficientVacationBalance(startDate, endDate))
-        {
-            return Result(LeaveRequestOperationStatus.InsufficientVacationBalance);
-        }
-
-        context.LeaveRequests.Add(new LeaveRequest
+        var newRequest = new LeaveRequest
         {
             EmployeeId = employee.Id,
             LeaveTypeId = leaveType.Id,
@@ -160,7 +279,27 @@ public sealed class LeaveRequestService(
             Status = leaveType.RequiresApproval ? LeaveStatus.Pending : LeaveStatus.Approved,
             ReviewedByUserId = leaveType.RequiresApproval ? null : requesterUserId,
             ReviewedAt = leaveType.RequiresApproval ? null : timeProvider.GetUtcNow().UtcDateTime
-        });
+        };
+        context.LeaveRequests.Add(newRequest);
+        await context.SaveChangesAsync(cancellationToken);
+        await NotifyDepartmentManagersAsync(
+            departmentId.Value,
+            NotificationType.NewLeaveRequest,
+            $"{employee.FirstName} {employee.LastName} submitted a leave request from {startDate:MMM d, yyyy} to {endDate:MMM d, yyyy}.",
+            $"leave-request:{newRequest.Id}",
+            cancellationToken);
+        if (!leaveType.RequiresApproval)
+        {
+            context.Notifications.Add(new Notification
+            {
+                RecipientUserId = requesterUserId,
+                NotificationType = NotificationType.LeaveApproved,
+                Message = $"Your leave request from {startDate:MMM d, yyyy} to {endDate:MMM d, yyyy} was approved.",
+                RelatedEntityRef = $"leave-request:{newRequest.Id}",
+                CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+            });
+        }
+
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Result(LeaveRequestOperationStatus.Succeeded);
@@ -219,50 +358,52 @@ public sealed class LeaveRequestService(
             return Result(LeaveRequestOperationStatus.NotPending);
         }
 
-        if (request.StartDate < DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
-        {
-            return Result(LeaveRequestOperationStatus.StartDateInPast);
-        }
-
         var workingDaysCount = LeaveRequest.CalculateWorkingDays(
             request.StartDate,
             request.EndDate);
-        if (workingDaysCount == 0)
+        var departmentOverlap = await HasDepartmentOverlapAsync(
+            departmentId,
+            request.StartDate,
+            request.EndDate,
+            excludeEmployeeId: request.EmployeeId,
+            excludeRequestId: request.Id,
+            cancellationToken: cancellationToken);
+        var validationStatus = ValidateRequest(
+            request.Employee,
+            request.LeaveType,
+            request.StartDate,
+            request.EndDate,
+            departmentOverlap,
+            request.Id);
+        if (validationStatus != LeaveRequestOperationStatus.Succeeded)
         {
-            return Result(LeaveRequestOperationStatus.NoWorkingDays);
-        }
+            if (validationStatus == LeaveRequestOperationStatus.DepartmentOverlap)
+            {
+                await NotifyDepartmentManagersAsync(
+                    departmentId,
+                    NotificationType.DepartmentStaffingConflict,
+                    $"{request.Employee.FirstName} {request.Employee.LastName} has a leave request from {request.StartDate:MMM d, yyyy} to {request.EndDate:MMM d, yyyy} that overlaps existing department leave.",
+                    "department-calendar",
+                    cancellationToken);
+                await context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
 
-        if (request.Employee.HasPersonalLeaveOverlap(
-                request.StartDate,
-                request.EndDate,
-                request.Id))
-        {
-            return Result(LeaveRequestOperationStatus.PersonalOverlap);
-        }
-
-        if (await HasDepartmentOverlapAsync(
-                departmentId,
-                request.StartDate,
-                request.EndDate,
-                excludeEmployeeId: request.EmployeeId,
-                excludeRequestId: request.Id,
-                cancellationToken: cancellationToken))
-        {
-            return Result(LeaveRequestOperationStatus.DepartmentOverlap);
-        }
-
-        if (request.LeaveType.DeductsFromVacation &&
-            !request.Employee.HasSufficientVacationBalance(
-                request.StartDate,
-                request.EndDate))
-        {
-            return Result(LeaveRequestOperationStatus.InsufficientVacationBalance);
+            return Result(validationStatus);
         }
 
         request.Status = LeaveStatus.Approved;
         request.ReviewedByUserId = reviewerUserId;
         request.ReviewedAt = timeProvider.GetUtcNow().UtcDateTime;
         request.WorkingDaysCount = workingDaysCount;
+        context.Notifications.Add(new Notification
+        {
+            RecipientUserId = request.Employee.UserId,
+            NotificationType = NotificationType.LeaveApproved,
+            Message = $"Your leave request from {request.StartDate:MMM d, yyyy} to {request.EndDate:MMM d, yyyy} was approved.",
+            RelatedEntityRef = $"leave-request:{request.Id}",
+            CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+        });
 
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -323,6 +464,14 @@ public sealed class LeaveRequestService(
         request.ReviewedByUserId = reviewerUserId;
         request.ReviewedAt = timeProvider.GetUtcNow().UtcDateTime;
         request.RejectionReason = rejectionReason.Trim();
+        context.Notifications.Add(new Notification
+        {
+            RecipientUserId = request.Employee.UserId,
+            NotificationType = NotificationType.LeaveRejected,
+            Message = $"Your leave request from {request.StartDate:MMM d, yyyy} to {request.EndDate:MMM d, yyyy} was rejected.",
+            RelatedEntityRef = $"leave-request:{request.Id}",
+            CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+        });
 
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -335,6 +484,7 @@ public sealed class LeaveRequestService(
         CancellationToken cancellationToken = default)
     {
         var request = await context.LeaveRequests
+            .Include(leaveRequest => leaveRequest.Employee)
             .SingleOrDefaultAsync(
                 leaveRequest =>
                     leaveRequest.Id == requestId &&
@@ -351,6 +501,14 @@ public sealed class LeaveRequestService(
         }
 
         context.LeaveRequests.Remove(request);
+        context.Notifications.Add(new Notification
+        {
+            RecipientUserId = request.Employee.UserId,
+            NotificationType = NotificationType.LeaveWithdrawn,
+            Message = $"Your leave request from {request.StartDate:MMM d, yyyy} to {request.EndDate:MMM d, yyyy} was withdrawn.",
+            RelatedEntityRef = "leave-request-list",
+            CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+        });
         await context.SaveChangesAsync(cancellationToken);
         return Result(LeaveRequestOperationStatus.Succeeded);
     }
@@ -376,6 +534,127 @@ public sealed class LeaveRequestService(
                 endDate >= request.StartDate,
                 cancellationToken);
     }
+
+    private async Task NotifyDepartmentManagersAsync(
+        int departmentId,
+        NotificationType notificationType,
+        string message,
+        string relatedEntityRef,
+        CancellationToken cancellationToken)
+    {
+        var managerRoleId = await context.Roles
+            .AsNoTracking()
+            .Where(role => role.NormalizedName == "MANAGER")
+            .Select(role => role.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (managerRoleId is null)
+        {
+            return;
+        }
+
+        var managerUserIds = await context.UserRoles
+            .AsNoTracking()
+            .Where(userRole => userRole.RoleId == managerRoleId)
+            .Join(
+                context.Employees
+                    .AsNoTracking()
+                    .Where(employee => employee.DepartmentId == departmentId),
+                userRole => userRole.UserId,
+                employee => employee.UserId,
+                (userRole, _) => userRole.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var createdAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        context.Notifications.AddRange(managerUserIds.Select(userId => new Notification
+        {
+            RecipientUserId = userId,
+            NotificationType = notificationType,
+            Message = message,
+            RelatedEntityRef = relatedEntityRef,
+            CreatedAtUtc = createdAtUtc
+        }));
+    }
+
+    private LeaveRequestOperationStatus ValidateRequest(
+        Employee employee,
+        LeaveType leaveType,
+        DateOnly startDate,
+        DateOnly endDate,
+        bool hasDepartmentOverlap,
+        int? excludeRequestId)
+    {
+        var dateStatus = ValidateRequestDates(startDate, endDate);
+        if (dateStatus != LeaveRequestOperationStatus.Succeeded)
+        {
+            return dateStatus;
+        }
+
+        if (employee.HasPersonalLeaveOverlap(startDate, endDate, excludeRequestId))
+        {
+            return LeaveRequestOperationStatus.PersonalOverlap;
+        }
+
+        if (hasDepartmentOverlap)
+        {
+            return LeaveRequestOperationStatus.DepartmentOverlap;
+        }
+
+        if (leaveType.DeductsFromVacation &&
+            !employee.HasSufficientVacationBalance(startDate, endDate))
+        {
+            return LeaveRequestOperationStatus.InsufficientVacationBalance;
+        }
+
+        return LeaveRequestOperationStatus.Succeeded;
+    }
+
+    private LeaveRequestOperationStatus ValidateRequestDates(
+        DateOnly startDate,
+        DateOnly endDate)
+    {
+        if (endDate < startDate)
+        {
+            return LeaveRequestOperationStatus.InvalidDateRange;
+        }
+
+        if (startDate < DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
+        {
+            return LeaveRequestOperationStatus.StartDateInPast;
+        }
+
+        return LeaveRequest.CalculateWorkingDays(startDate, endDate) == 0
+            ? LeaveRequestOperationStatus.NoWorkingDays
+            : LeaveRequestOperationStatus.Succeeded;
+    }
+
+    private static int CountWorkingDaysInYear(DateOnly startDate, DateOnly endDate, int year)
+    {
+        var yearStart = new DateOnly(year, 1, 1);
+        var yearEnd = year == 9999 ? DateOnly.MaxValue : new DateOnly(year, 12, 31);
+        var clippedStart = startDate > yearStart ? startDate : yearStart;
+        var clippedEnd = endDate < yearEnd ? endDate : yearEnd;
+        return LeaveRequest.CalculateWorkingDays(clippedStart, clippedEnd);
+    }
+
+    private static string GetValidationMessage(LeaveRequestOperationStatus status) =>
+        status switch
+        {
+            LeaveRequestOperationStatus.InvalidDateRange =>
+                "End date cannot be earlier than start date.",
+            LeaveRequestOperationStatus.StartDateInPast =>
+                "Leave start date cannot be in the past.",
+            LeaveRequestOperationStatus.NoWorkingDays =>
+                "Selected dates contain no working days (weekend only).",
+            LeaveRequestOperationStatus.PersonalOverlap =>
+                "You already have a pending or approved leave request for these dates.",
+            LeaveRequestOperationStatus.DepartmentOverlap =>
+                "Someone in your department already has overlapping pending or approved leave.",
+            LeaveRequestOperationStatus.InsufficientVacationBalance =>
+                "Insufficient annual leave balance for one or more calendar years in this request.",
+            LeaveRequestOperationStatus.InvalidLeaveType =>
+                "Select a valid leave type.",
+            _ => "The leave request could not be submitted. Please try again."
+        };
 
     private async Task<bool> AcquireDepartmentApprovalLockAsync(
         int departmentId,

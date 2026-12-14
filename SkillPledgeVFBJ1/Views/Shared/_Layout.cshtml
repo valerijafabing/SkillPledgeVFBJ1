@@ -279,10 +279,7 @@
                 <div class="wp-topbar-actions">
                     @if (isAuthenticated)
                     {
-                        <span class="wp-notification-indicator" aria-label="No new notifications" title="No new notifications">
-                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-bell"></use></svg>
-                            <span class="visually-hidden">No new notifications</span>
-                        </span>
+                        @await Component.InvokeAsync("NotificationCount")
                     }
                     @if (isAuthenticated && isManager)
                     {

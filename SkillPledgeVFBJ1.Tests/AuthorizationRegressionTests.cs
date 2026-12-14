@@ -314,6 +314,7 @@ public class AuthorizationRegressionTests
             services.AddScoped<IWorkLogService, WorkLogService>();
             services.AddScoped<ILeaveRequestService, LeaveRequestService>();
             services.AddScoped<IDashboardQueryService, DashboardQueryService>();
+            services.AddScoped<IDashboardPreferenceService, DashboardPreferenceService>();
             services.AddScoped<IEmployeeService, EmployeeService>();
             services.AddControllersWithViews();
             services.AddDbContext<ApplicationDbContext>(options =>
@@ -385,7 +386,9 @@ public class AuthorizationRegressionTests
                 Context,
                 UserManager,
                 _scope.ServiceProvider.GetRequiredService<IWorkLogService>(),
-                _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>());
+                _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>(),
+                _scope.ServiceProvider.GetRequiredService<IDashboardPreferenceService>(),
+                TimeProvider.System);
             ConfigureController(controller, user, "Dashboard");
             return controller;
         }
@@ -395,7 +398,8 @@ public class AuthorizationRegressionTests
             var controller = new HomeController(
                 Context,
                 UserManager,
-                _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>());
+                _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>(),
+                _scope.ServiceProvider.GetRequiredService<IDashboardPreferenceService>());
             ConfigureController(controller, user, "Home");
             return controller;
         }

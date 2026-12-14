@@ -8,6 +8,11 @@ public interface IDashboardQueryService
         int employeeId,
         CancellationToken cancellationToken = default);
 
+    Task<YourYearViewModel?> GetEmployeeYearSummaryAsync(
+        int employeeId,
+        int year,
+        CancellationToken cancellationToken = default);
+
     Task<ManagerDashboardViewModel?> GetManagerHomeAsync(
         int managerEmployeeId,
         int departmentId,

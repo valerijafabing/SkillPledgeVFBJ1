@@ -241,6 +241,26 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.ToTable("ActiveShifts");
                 });
 
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.DashboardWidgetPreference", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("WidgetKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<bool>("IsVisible")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "WidgetKey");
+
+                    b.ToTable("DashboardWidgetPreferences");
+                });
+
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.Department", b =>
                 {
                     b.Property<int>("Id")
@@ -406,6 +426,47 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.ToTable("LeaveTypes");
                 });
 
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Notification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("NotificationType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("RecipientUserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("RelatedEntityRef")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientUserId", "IsRead", "CreatedAtUtc");
+
+                    b.ToTable("Notifications");
+                });
+
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.WorkLog", b =>
                 {
                     b.Property<int>("Id")
@@ -507,6 +568,15 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.DashboardWidgetPreference", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.Employee", b =>
                 {
                     b.HasOne("SkillPledgeVFBJ1.Models.Department", "Department")
@@ -543,6 +613,15 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                     b.Navigation("Employee");
 
                     b.Navigation("LeaveType");
+                });
+
+            modelBuilder.Entity("SkillPledgeVFBJ1.Models.Notification", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SkillPledgeVFBJ1.Models.WorkLog", b =>

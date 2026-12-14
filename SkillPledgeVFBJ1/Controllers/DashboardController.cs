@@ -13,7 +13,9 @@ public class DashboardController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager,
     IWorkLogService workLogService,
-    IDashboardQueryService dashboardQueryService) : Controller
+    IDashboardQueryService dashboardQueryService,
+    IDashboardPreferenceService dashboardPreferenceService,
+    TimeProvider timeProvider) : Controller
 {
     private const string ClockMessageKey = "ClockMessage";
     private const string ClockMessageIsErrorKey = "ClockMessageIsError";
@@ -33,9 +35,34 @@ public class DashboardController(
             return NotFound();
         }
 
+        model.WidgetPreferences = (await dashboardPreferenceService.GetPreferencesAsync(
+            profile.UserId,
+            isManager: false)).Widgets;
         model.ClockMessage = TempData[ClockMessageKey] as string;
         model.ClockMessageIsError = TempData[ClockMessageIsErrorKey] as bool? ?? false;
         return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> YourYear(int? year)
+    {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
+        var currentYear = timeProvider.GetLocalNow().Year;
+        var selectedYear = year ?? currentYear;
+        if (selectedYear is < 1 || selectedYear > currentYear)
+        {
+            return BadRequest();
+        }
+
+        var model = await dashboardQueryService.GetEmployeeYearSummaryAsync(
+            profile.EmployeeId,
+            selectedYear);
+        return model is null ? NotFound() : View(model);
     }
 
     [HttpPost]
