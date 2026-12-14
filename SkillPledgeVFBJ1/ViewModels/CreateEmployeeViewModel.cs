@@ -27,6 +27,10 @@ public class CreateEmployeeViewModel
     [Range(20, 365)]
     [Display(Name = "Annual leave entitlement (days)")]
     public int TotalVacationDays { get; set; } = 20;
+
+    [Range(1, int.MaxValue)]
+    [Display(Name = "Department")]
+    public int DepartmentId { get; set; }
 }
 
 public class EmployeeProvisionedViewModel

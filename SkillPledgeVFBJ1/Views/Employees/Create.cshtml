@@ -1,8 +1,10 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model SkillPledgeVFBJ1.ViewModels.CreateEmployeeViewModel
 @{
     ViewData["Title"] = "Create employee account";
     ViewData["BackUrl"] = Url.Action("Index", "Employees");
     ViewData["BackLabel"] = "Employees";
+    var departmentOptions = ViewData["Departments"] as IEnumerable<SelectListItem> ?? [];
 }
 
 <h1>Create employee account</h1>
@@ -35,8 +37,12 @@
         <span asp-validation-for="TotalVacationDays" class="text-danger"></span>
     </div>
     <div class="mb-3">
-        <label class="form-label">Department</label>
-        <input class="form-control" value="@(ViewData["DepartmentName"])" readonly />
+        <label asp-for="DepartmentId" class="form-label"></label>
+        <select asp-for="DepartmentId" asp-items="departmentOptions" class="form-select">
+            <option value="">Select a department</option>
+        </select>
+        <span asp-validation-for="DepartmentId" class="text-danger"></span>
+        <div class="form-text">You may create an employee in any department. Your own manager access remains limited to your department.</div>
     </div>
     <button type="submit" class="btn btn-primary">Create employee and setup link</button>
     <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>

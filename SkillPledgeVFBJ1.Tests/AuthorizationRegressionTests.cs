@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
@@ -79,6 +80,44 @@ public class AuthorizationRegressionTests
 
         Assert.IsType<NotFoundResult>(result);
         Assert.Equal(LeaveStatus.Pending, fixture.PendingExternalRequest.Status);
+    }
+
+    [Fact]
+    public async Task Manager_cannot_reject_request_with_blank_reason()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var annualLeave = await fixture.Context.LeaveTypes.SingleAsync();
+        var startDate = DateOnly.FromDateTime(DateTime.Today).AddDays(20);
+        while (startDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+        {
+            startDate = startDate.AddDays(1);
+        }
+
+        var ownDepartmentRequest = new LeaveRequest
+        {
+            EmployeeId = fixture.Employee.Id,
+            LeaveTypeId = annualLeave.Id,
+            StartDate = startDate,
+            EndDate = startDate.AddDays(2),
+            WorkingDaysCount = LeaveRequest.CalculateWorkingDays(startDate, startDate.AddDays(2)),
+            Status = LeaveStatus.Pending
+        };
+        fixture.Context.LeaveRequests.Add(ownDepartmentRequest);
+        await fixture.Context.SaveChangesAsync();
+        var controller = fixture.CreateLeaveRequestsController(fixture.ManagerUser);
+
+        var result = Assert.IsType<RedirectToActionResult>(
+            await controller.Reject(new LeaveReviewViewModel
+            {
+                Id = ownDepartmentRequest.Id,
+                RejectionReason = "   "
+            }));
+
+        Assert.Equal(nameof(LeaveRequestsController.Index), result.ActionName);
+        Assert.Equal(
+            "A rejection reason of 1 to 300 characters is required.",
+            controller.TempData["ErrorMessage"]);
+        Assert.Equal(LeaveStatus.Pending, ownDepartmentRequest.Status);
     }
 
     [Fact]
@@ -180,18 +219,44 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
+    public async Task Manager_employee_creation_lists_departments_and_defaults_to_own()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
+
+        var result = Assert.IsType<ViewResult>(await controller.Create());
+        var model = Assert.IsType<CreateEmployeeViewModel>(result.Model);
+        var departments = Assert.IsAssignableFrom<IEnumerable<SelectListItem>>(
+            controller.ViewData["Departments"]);
+
+        Assert.Equal(fixture.EngineeringDepartment.Id, model.DepartmentId);
+        Assert.Contains(departments, department =>
+            department.Value == fixture.EngineeringDepartment.Id.ToString());
+        Assert.Contains(departments, department =>
+            department.Value == fixture.OtherDepartment.Id.ToString());
+    }
+
+    [Fact]
     public async Task Manager_payroll_export_excludes_other_departments()
     {
         await using var fixture = await AuthFixture.CreateAsync();
         var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
 
         var result = Assert.IsType<FileContentResult>(await controller.ExportPayrollCsv());
-        var csv = Encoding.UTF8.GetString(result.FileContents);
-
         Assert.Equal("text/csv", result.ContentType);
         Assert.Matches(@"^WorkPulse_Payroll_\d{4}_\d{2}\.csv$", result.FileDownloadName);
-        Assert.StartsWith(Encoding.UTF8.GetString(Encoding.UTF8.GetPreamble()), csv);
-        Assert.Contains(fixture.Employee.OIB, csv);
+        Assert.Equal(
+            Encoding.UTF8.GetPreamble(),
+            result.FileContents[..Encoding.UTF8.GetPreamble().Length]);
+        var csv = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+            .GetString(result.FileContents, Encoding.UTF8.GetPreamble().Length,
+                result.FileContents.Length - Encoding.UTF8.GetPreamble().Length);
+        var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(
+            "OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays",
+            rows[0]);
+        Assert.Contains(rows, row =>
+            row.StartsWith($"{fixture.Employee.OIB},Sample,Employee,Engineering,Employee,", StringComparison.Ordinal));
         Assert.DoesNotContain(fixture.OtherEmployee.OIB, csv);
     }
 
@@ -365,7 +430,7 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
-    public async Task Manager_provisioning_assigns_only_employee_role_and_uses_manager_department()
+    public async Task Manager_can_provision_in_another_department_without_gaining_read_access()
     {
         await using var fixture = await AuthFixture.CreateAsync();
         var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
@@ -375,7 +440,8 @@ public class AuthorizationRegressionTests
             LastName = "Employee",
             Email = "new.employee@example.test",
             OIB = CreateValidOib("1234567890"),
-            TotalVacationDays = 24
+            TotalVacationDays = 24,
+            DepartmentId = fixture.OtherDepartment.Id
         };
 
         var result = Assert.IsType<ViewResult>(await controller.Create(model));
@@ -392,9 +458,11 @@ public class AuthorizationRegressionTests
         Assert.False(await fixture.UserManager.IsInRoleAsync(provisionedUser, "Manager"));
         var provisionedEmployee = await fixture.Context.Employees
             .SingleAsync(employee => employee.UserId == provisionedUser.Id);
-        Assert.Equal(fixture.EngineeringDepartment.Id, provisionedEmployee.DepartmentId);
+        Assert.Equal(fixture.OtherDepartment.Id, provisionedEmployee.DepartmentId);
         Assert.Equal(model.TotalVacationDays, provisionedEmployee.TotalVacationDays);
         Assert.DoesNotContain("Manager", fixture.PropertiesOf(model));
+        Assert.IsType<NotFoundResult>(
+            await controller.Details(provisionedEmployee.Id));
 
         var setupLink = Assert.IsType<EmployeeProvisionedViewModel>(result.Model).SetupUrl;
         var queryString = QueryHelpers.ParseQuery(setupLink[(setupLink.IndexOf('?') + 1)..]);
@@ -415,6 +483,26 @@ public class AuthorizationRegressionTests
         Assert.NotNull(activatedUser);
         Assert.True(activatedUser.EmailConfirmed);
         Assert.True(await fixture.UserManager.HasPasswordAsync(activatedUser));
+    }
+
+    [Fact]
+    public async Task Manager_cannot_provision_employee_with_unknown_department_id()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
+        var model = new CreateEmployeeViewModel
+        {
+            FirstName = "New",
+            LastName = "Employee",
+            Email = "unknown.department@example.test",
+            OIB = CreateValidOib("1234567890"),
+            DepartmentId = int.MaxValue
+        };
+
+        var result = Assert.IsType<ViewResult>(await controller.Create(model));
+
+        Assert.Contains(nameof(model.DepartmentId), controller.ModelState.Keys);
+        Assert.Null(await fixture.UserManager.FindByEmailAsync(model.Email));
     }
 
     [Fact]
