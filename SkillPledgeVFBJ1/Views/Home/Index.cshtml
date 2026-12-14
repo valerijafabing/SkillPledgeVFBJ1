@@ -1,87 +1,62 @@
 @model SkillPledgeVFBJ1.ViewModels.ManagerDashboardViewModel
 @{
-    ViewData["Title"] = "Department dashboard";
+    ViewData["Title"] = "Manager command centre";
+    var invariantCulture = System.Globalization.CultureInfo.InvariantCulture;
 }
 
 <div class="wp-dashboard wp-manager-dashboard">
-    <header class="wp-dashboard-hero wp-page-header">
+    <header class="wp-dashboard-hero wp-page-header wp-manager-hero">
         <div>
             <p class="wp-dashboard-kicker">@Model.DepartmentName · Manager workspace</p>
             <h1>@Model.Greeting, @Model.ManagerFirstName.</h1>
-            <p class="text-muted mb-0">Here's what's happening in your department today.</p>
+            <p class="text-muted mb-0">Here's what's happening across your team.</p>
         </div>
-        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-accent">Export payroll</a>
+        <div class="wp-manager-hero-actions">
+            <div class="wp-employee-hero-meta">
+                <time class="wp-employee-date" datetime="@Model.CurrentDate.ToString("yyyy-MM-dd", invariantCulture)">
+                    @Model.CurrentDate.ToString("dddd, MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))
+                </time>
+                <span class="wp-dashboard-avatar rounded-circle d-inline-flex align-items-center justify-content-center"
+                      aria-label="@Model.ManagerFirstName's avatar">
+                    @Model.ManagerAvatarInitials
+                </span>
+            </div>
+            <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-accent">Export payroll</a>
+        </div>
     </header>
-
-    <nav class="wp-quick-actions mb-4" aria-label="Department quick actions">
-        <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-people"></use></svg></span>
-            <span><strong>Manage employees</strong><small>View your department team</small></span>
-        </a>
-        <a asp-controller="LeaveRequests" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
-            <span><strong>Review leave requests</strong><small>See all team requests</small></span>
-        </a>
-        <a asp-controller="LeaveRequests" asp-action="LeaveCalendar" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
-            <span><strong>Team calendar</strong><small>Plan department coverage</small></span>
-        </a>
-        <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-clock"></use></svg></span>
-            <span><strong>Working-hour reports</strong><small>Open team timesheets</small></span>
-        </a>
-        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="wp-quick-action">
-            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-file"></use></svg></span>
-            <span><strong>Export payroll</strong><small>Download this month's data</small></span>
-        </a>
-    </nav>
 
     <section class="wp-stat-grid wp-manager-stat-grid mb-4" aria-label="Department summary">
         <article class="card wp-stat-card">
             <div class="card-body">
-                <p class="wp-stat-label">Department employees</p>
-                <p class="wp-stat-value">@Model.EmployeeCount <span>people</span></p>
+                <p class="wp-stat-label">Total employees</p>
+                <p class="wp-stat-value">@Model.EmployeeCount</p>
                 <p class="wp-stat-note">@Model.DepartmentName</p>
             </div>
         </article>
         <article class="card wp-stat-card wp-stat-card-accent">
             <div class="card-body">
-                <p class="wp-stat-label">Pending leave requests</p>
+                <p class="wp-stat-label">Pending leave approvals</p>
                 <p class="wp-stat-value">@Model.PendingLeaveCount</p>
-                <p class="wp-stat-note">Need your attention</p>
+                <p class="wp-stat-note">Requests waiting for review</p>
             </div>
         </article>
         <article class="card wp-stat-card">
             <div class="card-body">
-                <p class="wp-stat-label">Employees on leave</p>
+                <p class="wp-stat-label">Employees currently on leave</p>
                 <p class="wp-stat-value">@Model.EmployeesOnLeaveCount</p>
                 <p class="wp-stat-note">Approved absence today</p>
             </div>
         </article>
-        <article class="card wp-stat-card">
+        <article class="card wp-stat-card wp-stat-card-overtime">
             <div class="card-body">
-                <p class="wp-stat-label">Upcoming absences</p>
-                <p class="wp-stat-value">@Model.UpcomingAbsenceCount</p>
-                <p class="wp-stat-note">Next 14 days</p>
-            </div>
-        </article>
-        <article class="card wp-stat-card">
-            <div class="card-body">
-                <p class="wp-stat-label">Regular hours this month</p>
-                <p class="wp-stat-value">@Model.MonthlyRegularHours.ToString("0.##") <span>h</span></p>
-                <p class="wp-stat-note">Department total</p>
-            </div>
-        </article>
-        <article class="card wp-stat-card">
-            <div class="card-body">
-                <p class="wp-stat-label">Overtime this month</p>
-                <p class="wp-stat-value">@Model.MonthlyOvertimeHours.ToString("0.##") <span>h</span></p>
-                <p class="wp-stat-note">Department total</p>
+                <p class="wp-stat-label">Department overtime this month</p>
+                <p class="wp-stat-value">@Model.MonthlyOvertimeHours.ToString("0.##", invariantCulture) <span>h</span></p>
+                <p class="wp-stat-note">Recorded through @Model.CurrentDate.ToString("MMM d", invariantCulture)</p>
             </div>
         </article>
     </section>
 
-    <section class="wp-panel mb-4" aria-labelledby="pending-approvals">
+    <section class="wp-panel wp-command-approvals mb-4" aria-labelledby="pending-approvals">
         <div class="wp-section-heading">
             <div>
                 <p class="wp-dashboard-kicker mb-1">Decisions</p>
@@ -103,14 +78,20 @@
                     var balance = approval.Employee.LeaveBalance;
                     var leaveUsedPercentage = balance.UsedPercentage.ToString(
                         "0.##",
-                        System.Globalization.CultureInfo.InvariantCulture);
+                        invariantCulture);
                     <article class="wp-approval-card">
                         <div class="wp-approval-main">
-                            <div>
-                                <span class="badge text-bg-warning mb-2">Needs review</span>
-                                <h3 class="h5 mb-1">@approval.Employee.FirstName @approval.Employee.LastName</h3>
-                                <p class="mb-1"><strong>@approval.LeaveTypeName</strong> · @approval.WorkingDaysCount working days</p>
-                                <p class="small text-muted mb-0">@approval.StartDate.ToString("MMM d, yyyy") – @approval.EndDate.ToString("MMM d, yyyy")</p>
+                            <div class="wp-approval-person">
+                                <span class="wp-person-avatar" aria-hidden="true">@approval.Employee.AvatarInitials</span>
+                                <div>
+                                    <span class="badge text-bg-warning mb-2">Needs review</span>
+                                    <h3 class="h5 mb-1">@approval.Employee.FirstName @approval.Employee.LastName</h3>
+                                    <p class="small text-muted mb-2">@approval.DepartmentName · @approval.LeaveTypeName</p>
+                                    <p class="mb-1"><strong>@approval.WorkingDaysCount working days</strong></p>
+                                    <p class="small text-muted mb-0">
+                                        @approval.StartDate.ToString("MMM d, yyyy", invariantCulture) – @approval.EndDate.ToString("MMM d, yyyy", invariantCulture)
+                                    </p>
+                                </div>
                             </div>
                             <div class="wp-approval-balance">
                                 <p class="small fw-semibold mb-2">Annual leave remaining</p>
@@ -135,10 +116,15 @@
                             <form asp-controller="LeaveRequests"
                                   asp-action="Approve"
                                   asp-route-id="@approval.Id"
-                                  method="post">
+                                  method="post"
+                                  onsubmit="return confirm('Approve this leave request?');">
                                 <button type="submit" class="btn btn-accent">Approve request</button>
                             </form>
-                            <form asp-controller="LeaveRequests" asp-action="Reject" method="post" class="wp-reject-form">
+                            <form asp-controller="LeaveRequests"
+                                  asp-action="Reject"
+                                  method="post"
+                                  class="wp-reject-form"
+                                  onsubmit="return confirm('Reject this leave request?');">
                                 <input type="hidden" name="Id" value="@approval.Id" />
                                 <label class="visually-hidden" for="rejection-reason-@approval.Id">Rejection reason</label>
                                 <input id="rejection-reason-@approval.Id"
@@ -162,10 +148,33 @@
         <div class="wp-section-heading">
             <div>
                 <p class="wp-dashboard-kicker mb-1">People &amp; coverage</p>
-                <h2 class="h4 mb-0" id="department-overview-heading">Department overview</h2>
+                <h2 class="h4 mb-0" id="department-overview-heading">@Model.DepartmentName overview</h2>
             </div>
             <a asp-controller="Employees" asp-action="Index" class="wp-section-link">Employee directory</a>
         </div>
+        <div class="wp-coverage-grid mb-4">
+            <article class="wp-coverage-card">
+                <span class="wp-coverage-label">Total employees</span>
+                <strong>@Model.EmployeeCount</strong>
+                <span class="wp-coverage-note">In your department</span>
+            </article>
+            <article class="wp-coverage-card is-away">
+                <span class="wp-coverage-label">Currently absent</span>
+                <strong>@Model.EmployeesOnLeaveCount</strong>
+                <span class="wp-coverage-note">On approved leave today</span>
+            </article>
+            <article class="wp-coverage-card">
+                <span class="wp-coverage-label">Upcoming absences</span>
+                <strong>@Model.UpcomingAbsenceCount</strong>
+                <span class="wp-coverage-note">Distinct employees in the next 14 days</span>
+            </article>
+            <article class="wp-coverage-card is-available">
+                <span class="wp-coverage-label">Available today</span>
+                <strong>@Model.AvailableTodayCount</strong>
+                <span class="wp-coverage-note">Employee count minus approved absences</span>
+            </article>
+        </div>
+
         @if (Model.Employees.Count == 0)
         {
             <div class="wp-empty-state">
@@ -201,8 +210,8 @@
                                         <span class="wp-status-pill">Available today</span>
                                     }
                                 </td>
-                                <td>@employee.MonthlyRegularHours.ToString("0.##") h</td>
-                                <td>@employee.MonthlyOvertimeHours.ToString("0.##") h</td>
+                                <td>@employee.MonthlyRegularHours.ToString("0.##", invariantCulture) h</td>
+                                <td>@employee.MonthlyOvertimeHours.ToString("0.##", invariantCulture) h</td>
                                 <td>@Math.Max(0, employee.LeaveBalance.RemainingDays) / @employee.LeaveBalance.EntitlementDays days</td>
                                 <td class="text-end">
                                     <a asp-controller="Employees"
@@ -219,12 +228,12 @@
     </section>
 
     <div class="row g-4 mb-4">
-        <div class="col-xl-7">
+        <div class="col-xl-5">
             <section class="wp-panel h-100" aria-labelledby="upcoming-absences-heading">
                 <div class="wp-section-heading">
                     <div>
                         <p class="wp-dashboard-kicker mb-1">Team coverage</p>
-                        <h2 class="h4 mb-0" id="upcoming-absences-heading">Current and upcoming approved absences</h2>
+                        <h2 class="h4 mb-0" id="upcoming-absences-heading">Upcoming absences</h2>
                     </div>
                     <a asp-controller="LeaveRequests" asp-action="LeaveCalendar" class="wp-section-link">Team calendar</a>
                 </div>
@@ -236,28 +245,31 @@
                 }
                 else
                 {
-                    <div class="table-responsive">
-                        <table class="table wp-dashboard-table align-middle mb-0">
-                            <thead>
-                                <tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th></tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var absence in Model.UpcomingAbsences)
-                                {
-                                    <tr>
-                                        <th scope="row">@absence.EmployeeName</th>
-                                        <td>@absence.LeaveTypeName</td>
-                                        <td>@absence.StartDate.ToString("MMM d") – @absence.EndDate.ToString("MMM d, yyyy")</td>
-                                        <td>@absence.WorkingDaysCount</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                    <ol class="wp-absence-timeline">
+                        @foreach (var absence in Model.UpcomingAbsences)
+                        {
+                            <li class="wp-absence-item">
+                                <span class="wp-absence-marker" aria-hidden="true"></span>
+                                <div class="wp-absence-content">
+                                    <div class="wp-absence-heading">
+                                        <strong>@absence.EmployeeName</strong>
+                                        <span class="wp-status-pill @(absence.StartDate <= Model.CurrentDate ? "is-away" : string.Empty)">
+                                            @(absence.StartDate <= Model.CurrentDate ? "On leave" : "Upcoming")
+                                        </span>
+                                    </div>
+                                    <p class="small text-muted mb-1">@absence.DepartmentName · @absence.LeaveTypeName</p>
+                                    <p class="small mb-0">
+                                        @absence.StartDate.ToString("MMM d, yyyy", invariantCulture) – @absence.EndDate.ToString("MMM d, yyyy", invariantCulture)
+                                        <span class="text-muted">· @absence.WorkingDaysCount working days</span>
+                                    </p>
+                                </div>
+                            </li>
+                        }
+                    </ol>
                 }
             </section>
         </div>
-        <div class="col-xl-5">
+        <div class="col-xl-7">
             <section class="wp-panel h-100" aria-labelledby="analytics-heading">
                 <div class="wp-section-heading">
                     <div>
@@ -265,33 +277,17 @@
                         <h2 class="h4 mb-0" id="analytics-heading">Department analytics</h2>
                     </div>
                 </div>
-                <p id="analytics-chart-error" class="alert alert-warning d-none" role="status">
-                    Charts could not be loaded. The department summaries above are still available.
-                </p>
                 <div class="wp-chart-stack">
                     <div>
-                        <h3 class="h6">Staffing and absences today</h3>
-                        @if (Model.EmployeeCountsByDepartment.Sum() == 0)
-                        {
-                            <p class="small text-muted mb-0">No staffing data to chart.</p>
-                        }
-                        else
-                        {
-                            <div class="chart-container wp-dashboard-chart">
-                                <canvas id="staffing-chart" role="img" aria-label="Department employees and employees on leave today"></canvas>
-                            </div>
-                        }
-                    </div>
-                    <div>
-                        <h3 class="h6">Regular vs. overtime hours this month</h3>
+                        <h3 class="h6">Regular vs. overtime hours by department · this month</h3>
                         @if (Model.RegularHoursByDepartment.Sum() + Model.OvertimeHoursByDepartment.Sum() == 0)
                         {
-                            <p class="small text-muted mb-0">No work-hour data to chart.</p>
+                            <p class="small text-muted mb-0">No work-hour data recorded this month.</p>
                         }
                         else
                         {
                             <div class="chart-container wp-dashboard-chart">
-                                <canvas id="department-hours-chart" role="img" aria-label="Regular and overtime hours for the department"></canvas>
+                                <canvas id="department-hours-chart" role="img" aria-label="Regular and overtime hours for @Model.DepartmentName"></canvas>
                             </div>
                         }
                     </div>
@@ -308,79 +304,144 @@
                             </div>
                         }
                     </div>
+                    @if (Model.HasMonthlyOvertimeTrend)
+                    {
+                        <div>
+                            <h3 class="h6">Monthly overtime trend</h3>
+                            <div class="chart-container wp-dashboard-chart">
+                                <canvas id="overtime-trend-chart" role="img" aria-label="Department overtime trend over the last six months"></canvas>
+                            </div>
+                        </div>
+                    }
                 </div>
             </section>
         </div>
     </div>
+
+    @if (Model.RecentActivity.Count > 0)
+    {
+        <section class="wp-panel mb-4" aria-labelledby="recent-activity-heading">
+            <div class="wp-section-heading">
+                <div>
+                    <p class="wp-dashboard-kicker mb-1">Team pulse</p>
+                    <h2 class="h4 mb-0" id="recent-activity-heading">Recent activity</h2>
+                </div>
+            </div>
+            <ol class="wp-manager-activity-list">
+                @foreach (var activity in Model.RecentActivity)
+                {
+                    <li class="wp-manager-activity-item">
+                        <span class="wp-activity-mark" aria-hidden="true"></span>
+                        <div class="wp-manager-activity-copy">
+                            <p class="mb-1"><strong>@activity.Title</strong> · @activity.EmployeeName</p>
+                            <p class="small text-muted mb-0">@activity.Detail</p>
+                        </div>
+                        <time class="wp-activity-date" datetime="@activity.ActivityAt.ToString("O", invariantCulture)">
+                            @activity.ActivityAt.ToString("MMM d, h:mm tt", System.Globalization.CultureInfo.GetCultureInfo("en-US"))
+                        </time>
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+
+    <nav class="wp-quick-actions mb-4" aria-label="Manager quick actions">
+        <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-people"></use></svg></span>
+            <span><strong>Manage employees</strong><small>View your department team</small></span>
+        </a>
+        <a asp-controller="LeaveRequests" asp-action="Index" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
+            <span><strong>Review leave requests</strong><small>See team requests and decisions</small></span>
+        </a>
+        <a asp-controller="LeaveRequests" asp-action="LeaveCalendar" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-calendar"></use></svg></span>
+            <span><strong>Team calendar</strong><small>Plan department coverage</small></span>
+        </a>
+        <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-clock"></use></svg></span>
+            <span><strong>Working hours</strong><small>Open team timesheets</small></span>
+        </a>
+        <a href="#department-overview" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-building"></use></svg></span>
+            <span><strong>Department overview</strong><small>Check team availability</small></span>
+        </a>
+        <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-file"></use></svg></span>
+            <span><strong>Export payroll</strong><small>Download this month's data</small></span>
+        </a>
+    </nav>
 </div>
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
-        if (typeof Chart === "undefined") {
-            const chartError = document.getElementById("analytics-chart-error");
-            if (chartError) {
-                chartError.classList.remove("d-none");
+        if (typeof Chart !== "undefined") {
+            const departmentLabels = @Json.Serialize(Model.DepartmentChartLabels);
+            const regularHours = @Json.Serialize(Model.RegularHoursByDepartment);
+            const overtimeHours = @Json.Serialize(Model.OvertimeHoursByDepartment);
+            const leaveTypeLabels = @Json.Serialize(Model.LeaveTypeChartLabels);
+            const leaveRequestCounts = @Json.Serialize(Model.LeaveRequestCountsByType);
+            const overtimeTrendLabels = @Json.Serialize(Model.MonthlyOvertimeTrendLabels);
+            const overtimeTrendHours = @Json.Serialize(Model.MonthlyOvertimeTrendHours);
+            const palette = ["#2C3B4D", "#F2A65A", "#69809B", "#D7C9B4", "#9D754E", "#48614F"];
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: "bottom" } }
+            };
+
+            const hoursCanvas = document.getElementById("department-hours-chart");
+            if (hoursCanvas) {
+                new Chart(hoursCanvas, {
+                    type: "bar",
+                    data: {
+                        labels: departmentLabels,
+                        datasets: [
+                            { label: "Regular hours", data: regularHours, backgroundColor: "#2C3B4D" },
+                            { label: "Overtime hours", data: overtimeHours, backgroundColor: "#F2A65A" }
+                        ]
+                    },
+                    options: {
+                        ...commonOptions,
+                        scales: { y: { beginAtZero: true, title: { display: true, text: "Hours" } } }
+                    }
+                });
             }
-        } else {
-        const departmentLabels = @Json.Serialize(Model.DepartmentChartLabels);
-        const regularHours = @Json.Serialize(Model.RegularHoursByDepartment);
-        const overtimeHours = @Json.Serialize(Model.OvertimeHoursByDepartment);
-        const employeeCounts = @Json.Serialize(Model.EmployeeCountsByDepartment);
-        const employeesOnLeave = @Json.Serialize(Model.EmployeesOnLeaveByDepartment);
-        const leaveTypeLabels = @Json.Serialize(Model.LeaveTypeChartLabels);
-        const leaveRequestCounts = @Json.Serialize(Model.LeaveRequestCountsByType);
-        const chartColors = ["#2C3B4D", "#FFB162", "#69809B", "#D7C9B4", "#9D754E", "#48614F"];
 
-        const staffingCanvas = document.getElementById("staffing-chart");
-        if (staffingCanvas) {
-            new Chart(staffingCanvas, {
-                type: "bar",
-                data: {
-                    labels: departmentLabels,
-                    datasets: [
-                        { label: "Employees", data: employeeCounts, backgroundColor: "#2C3B4D" },
-                        { label: "On leave today", data: employeesOnLeave, backgroundColor: "#FFB162" }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-                }
-            });
-        }
+            const leaveCanvas = document.getElementById("leave-type-chart");
+            if (leaveCanvas) {
+                new Chart(leaveCanvas, {
+                    type: "doughnut",
+                    data: {
+                        labels: leaveTypeLabels,
+                        datasets: [{ data: leaveRequestCounts, backgroundColor: palette }]
+                    },
+                    options: commonOptions
+                });
+            }
 
-        const hoursCanvas = document.getElementById("department-hours-chart");
-        if (hoursCanvas) {
-            new Chart(hoursCanvas, {
-                type: "bar",
-                data: {
-                    labels: departmentLabels,
-                    datasets: [
-                        { label: "Regular hours", data: regularHours, backgroundColor: "#2C3B4D" },
-                        { label: "Overtime hours", data: overtimeHours, backgroundColor: "#FFB162" }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: { y: { beginAtZero: true, title: { display: true, text: "Hours" } } }
-                }
-            });
-        }
-
-        const leaveCanvas = document.getElementById("leave-type-chart");
-        if (leaveCanvas) {
-            new Chart(leaveCanvas, {
-                type: "doughnut",
-                data: {
-                    labels: leaveTypeLabels,
-                    datasets: [{ data: leaveRequestCounts, backgroundColor: chartColors }]
-                },
-                options: { responsive: true, maintainAspectRatio: false }
-            });
-        }
+            const overtimeTrendCanvas = document.getElementById("overtime-trend-chart");
+            if (overtimeTrendCanvas) {
+                new Chart(overtimeTrendCanvas, {
+                    type: "line",
+                    data: {
+                        labels: overtimeTrendLabels,
+                        datasets: [{
+                            label: "Overtime hours",
+                            data: overtimeTrendHours,
+                            borderColor: "#F2A65A",
+                            backgroundColor: "rgba(242, 166, 90, .18)",
+                            fill: true,
+                            tension: .28
+                        }]
+                    },
+                    options: {
+                        ...commonOptions,
+                        scales: { y: { beginAtZero: true, title: { display: true, text: "Hours" } } }
+                    }
+                });
+            }
         }
     </script>
 }

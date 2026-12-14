@@ -304,7 +304,11 @@ public sealed class DashboardQueryService(
             .Where(employee =>
                 employee.Id == managerEmployeeId &&
                 employee.DepartmentId == departmentId)
-            .Select(employee => employee.FirstName)
+            .Select(employee => new
+            {
+                employee.FirstName,
+                employee.LastName
+            })
             .SingleOrDefaultAsync(cancellationToken);
         if (managerFirstName is null)
         {
@@ -324,6 +328,7 @@ public sealed class DashboardQueryService(
         var localNow = timeProvider.GetLocalNow();
         var today = DateOnly.FromDateTime(localNow.DateTime);
         var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var trendStart = monthStart.AddMonths(-5);
         var yearStart = new DateOnly(today.Year, 1, 1);
         var yearEnd = today.Year == 9999
             ? DateOnly.MaxValue
@@ -428,6 +433,7 @@ public sealed class DashboardQueryService(
                 {
                     FirstName = request.FirstName,
                     LastName = request.LastName,
+                    AvatarInitials = GetAvatarInitials(request.FirstName, request.LastName),
                     LeaveBalance = employeeBalances[request.EmployeeId]
                 },
                 DepartmentName = request.DepartmentName,
@@ -454,6 +460,7 @@ public sealed class DashboardQueryService(
             {
                 EmployeeId = request.EmployeeId,
                 EmployeeName = request.Employee.FirstName + " " + request.Employee.LastName,
+                DepartmentName = department.Name,
                 LeaveTypeName = request.LeaveType.Name,
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
@@ -476,10 +483,13 @@ public sealed class DashboardQueryService(
             .AsNoTracking()
             .Where(workLog =>
                 workLog.Employee.DepartmentId == departmentId &&
-                workLog.Date >= monthStart &&
+                workLog.Date >= trendStart &&
                 workLog.Date <= today)
             .ToListAsync(cancellationToken);
-        var monthlyHoursByEmployee = monthlyWorkLogs
+        var currentMonthWorkLogs = monthlyWorkLogs
+            .Where(workLog => workLog.Date >= monthStart)
+            .ToList();
+        var monthlyHoursByEmployee = currentMonthWorkLogs
             .GroupBy(workLog => workLog.EmployeeId)
             .ToDictionary(
                 group => group.Key,
@@ -520,6 +530,118 @@ public sealed class DashboardQueryService(
             })
             .ToListAsync(cancellationToken);
 
+        var overtimeByMonth = monthlyWorkLogs
+            .GroupBy(workLog => new { workLog.Date.Year, workLog.Date.Month })
+            .OrderBy(group => group.Key.Year)
+            .ThenBy(group => group.Key.Month)
+            .Select(group => new
+            {
+                Date = new DateOnly(group.Key.Year, group.Key.Month, 1),
+                OvertimeHours = group
+                    .GroupBy(workLog => workLog.EmployeeId)
+                    .Sum(employeeLogs => new Employee
+                    {
+                        WorkLogs = employeeLogs.ToList()
+                    }.CalculateTotalOvertimeHours())
+            })
+            .ToList();
+        var hasMonthlyOvertimeTrend = overtimeByMonth.Count >= 3;
+
+        var recentLeaveCreatedRows = await context.LeaveRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.Employee.DepartmentId == departmentId &&
+                request.CreatedAt <= localNow.UtcDateTime)
+            .OrderByDescending(request => request.CreatedAt)
+            .ThenByDescending(request => request.Id)
+            .Take(8)
+            .Select(request => new
+            {
+                EmployeeName = request.Employee.FirstName + " " + request.Employee.LastName,
+                LeaveTypeName = request.LeaveType.Name,
+                request.StartDate,
+                request.EndDate,
+                request.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+        var recentLeaveReviewedRows = await context.LeaveRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.Employee.DepartmentId == departmentId &&
+                request.ReviewedAt.HasValue &&
+                (request.Status == LeaveStatus.Approved ||
+                 request.Status == LeaveStatus.Rejected) &&
+                request.ReviewedAt <= localNow.UtcDateTime)
+            .OrderByDescending(request => request.ReviewedAt)
+            .ThenByDescending(request => request.Id)
+            .Take(8)
+            .Select(request => new
+            {
+                EmployeeName = request.Employee.FirstName + " " + request.Employee.LastName,
+                LeaveTypeName = request.LeaveType.Name,
+                request.StartDate,
+                request.EndDate,
+                request.Status,
+                ReviewedAt = request.ReviewedAt!.Value
+            })
+            .ToListAsync(cancellationToken);
+        var recentWorkLogRows = await context.WorkLogs
+            .AsNoTracking()
+            .Where(workLog =>
+                workLog.Employee.DepartmentId == departmentId &&
+                workLog.CreatedAt <= localNow.UtcDateTime)
+            .OrderByDescending(workLog => workLog.CreatedAt)
+            .ThenByDescending(workLog => workLog.Id)
+            .Take(8)
+            .Select(workLog => new
+            {
+                EmployeeName = workLog.Employee.FirstName + " " + workLog.Employee.LastName,
+                workLog.Date,
+                workLog.StartTime,
+                workLog.EndTime,
+                workLog.BreakDurationMinutes,
+                workLog.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+        var recentActivity = recentLeaveCreatedRows
+            .Select(request => new ManagerRecentActivityViewModel
+            {
+                Title = "Leave request submitted",
+                EmployeeName = request.EmployeeName,
+                Detail = $"{request.LeaveTypeName} · {request.StartDate:MMM d}–{request.EndDate:MMM d, yyyy}",
+                ActivityAt = GetLocalTimestamp(request.CreatedAt, timeProvider.LocalTimeZone)
+            })
+            .Concat(recentLeaveReviewedRows.Select(request =>
+                new ManagerRecentActivityViewModel
+                {
+                    Title = request.Status == LeaveStatus.Approved
+                        ? "Leave request approved"
+                        : "Leave request rejected",
+                    EmployeeName = request.EmployeeName,
+                    Detail = $"{request.LeaveTypeName} · {request.StartDate:MMM d}–{request.EndDate:MMM d, yyyy}",
+                    ActivityAt = GetLocalTimestamp(request.ReviewedAt, timeProvider.LocalTimeZone)
+                }))
+            .Concat(recentWorkLogRows.Select(workLog =>
+            {
+                var domainWorkLog = new WorkLog
+                {
+                    Date = workLog.Date,
+                    StartTime = workLog.StartTime,
+                    EndTime = workLog.EndTime,
+                    BreakDurationMinutes = workLog.BreakDurationMinutes
+                };
+                return new ManagerRecentActivityViewModel
+                {
+                    Title = "Work hours recorded",
+                    EmployeeName = workLog.EmployeeName,
+                    Detail = $"{workLog.Date:MMM d} · {domainWorkLog.CalculateDurationHours():0.##} hours",
+                    ActivityAt = GetLocalTimestamp(workLog.CreatedAt, timeProvider.LocalTimeZone)
+                };
+            }))
+            .OrderByDescending(activity => activity.ActivityAt)
+            .Take(8)
+            .ToList();
+
         var monthlyRegularHours = departmentEmployees.Sum(employee => employee.MonthlyRegularHours);
         var monthlyOvertimeHours = departmentEmployees.Sum(employee => employee.MonthlyOvertimeHours);
         var employeeCount = employees.Count;
@@ -528,11 +650,16 @@ public sealed class DashboardQueryService(
         return new ManagerDashboardViewModel
         {
             Greeting = GetGreeting(localNow.Hour),
-            ManagerFirstName = managerFirstName,
+            ManagerFirstName = managerFirstName.FirstName,
+            ManagerAvatarInitials = GetAvatarInitials(
+                managerFirstName.FirstName,
+                managerFirstName.LastName),
             DepartmentName = department.Name,
+            CurrentDate = today,
             EmployeeCount = employeeCount,
             PendingLeaveCount = pendingApprovals.Count,
             EmployeesOnLeaveCount = employeesOnLeaveCount,
+            AvailableTodayCount = Math.Max(0, employeeCount - employeesOnLeaveCount),
             UpcomingAbsenceCount = upcomingAbsenceCount,
             MonthlyRegularHours = monthlyRegularHours,
             MonthlyOvertimeHours = monthlyOvertimeHours,
@@ -545,7 +672,19 @@ public sealed class DashboardQueryService(
             EmployeeCountsByDepartment = [employeeCount],
             EmployeesOnLeaveByDepartment = [employeesOnLeaveCount],
             LeaveTypeChartLabels = leaveTypeRequests.Select(item => item.Name).ToList(),
-            LeaveRequestCountsByType = leaveTypeRequests.Select(item => item.RequestCount).ToList()
+            LeaveRequestCountsByType = leaveTypeRequests.Select(item => item.RequestCount).ToList(),
+            HasMonthlyOvertimeTrend = hasMonthlyOvertimeTrend,
+            MonthlyOvertimeTrendLabels = hasMonthlyOvertimeTrend
+                ? overtimeByMonth
+                    .Select(item => item.Date.ToString(
+                        "MMM yy",
+                        System.Globalization.CultureInfo.InvariantCulture))
+                    .ToList()
+                : [],
+            MonthlyOvertimeTrendHours = hasMonthlyOvertimeTrend
+                ? overtimeByMonth.Select(item => item.OvertimeHours).ToList()
+                : [],
+            RecentActivity = recentActivity
         };
     }
 
@@ -597,6 +736,15 @@ public sealed class DashboardQueryService(
     {
         var localDateTime = date.ToDateTime(time, DateTimeKind.Unspecified);
         return new DateTimeOffset(localDateTime, localTimeZone.GetUtcOffset(localDateTime));
+    }
+
+    private static DateTimeOffset GetLocalTimestamp(
+        DateTime utcTimestamp,
+        TimeZoneInfo localTimeZone)
+    {
+        var timestamp = new DateTimeOffset(
+            DateTime.SpecifyKind(utcTimestamp, DateTimeKind.Utc));
+        return TimeZoneInfo.ConvertTime(timestamp, localTimeZone);
     }
 
     private static string GetAvatarInitials(string firstName, string lastName)

@@ -76,6 +76,86 @@ public class DashboardQueryServiceTests
         Assert.Equal(8, managerHome.MonthlyRegularHours);
         Assert.Equal(1, managerHome.MonthlyOvertimeHours);
         Assert.Null(await service.GetManagerHomeAsync(employeeOutsideDepartment.Id, department.Id));
+        Assert.False(managerHome.HasMonthlyOvertimeTrend);
+        Assert.Empty(managerHome.MonthlyOvertimeTrendLabels);
+        Assert.Empty(managerHome.MonthlyOvertimeTrendHours);
+    }
+
+    [Fact]
+    public async Task Manager_dashboard_uses_department_scoped_history_and_timestamped_activity()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"ManagerDashboardHistory_{Guid.NewGuid():N}")
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        var department = new Department { Id = 1, Name = "Engineering", Code = "ENG" };
+        var otherDepartment = new Department { Id = 2, Name = "Design", Code = "DSN" };
+        var manager = CreateEmployee("employee-1", "Mina", "Manager", department.Id);
+        var outsideEmployee = CreateEmployee("employee-2", "Private", "Employee", otherDepartment.Id);
+        context.Departments.AddRange(department, otherDepartment);
+        context.Users.AddRange(CreateUser("employee-1"), CreateUser("employee-2"));
+        context.Employees.AddRange(manager, outsideEmployee);
+        var leaveType = new LeaveType
+        {
+            Id = 1,
+            Name = "Annual leave",
+            DeductsFromVacation = true
+        };
+        context.LeaveTypes.Add(leaveType);
+
+        var workLogs = new[]
+        {
+            CreateWorkLog(manager.Id, new DateOnly(2026, 1, 12), new TimeOnly(8, 0), new TimeOnly(17, 0)),
+            CreateWorkLog(manager.Id, new DateOnly(2026, 2, 12), new TimeOnly(8, 0), new TimeOnly(17, 0)),
+            CreateWorkLog(manager.Id, new DateOnly(2026, 3, 12), new TimeOnly(8, 0), new TimeOnly(17, 0)),
+            CreateWorkLog(outsideEmployee.Id, new DateOnly(2026, 1, 12), new TimeOnly(8, 0), new TimeOnly(20, 0))
+        };
+        foreach (var workLog in workLogs)
+        {
+            workLog.CreatedAt = workLog.Date.ToDateTime(
+                new TimeOnly(18, 0),
+                DateTimeKind.Utc);
+        }
+        context.WorkLogs.AddRange(workLogs);
+
+        var approvedRequest = CreateLeave(
+            manager.Id,
+            leaveType.Id,
+            new DateOnly(2026, 3, 23),
+            LeaveStatus.Approved);
+        approvedRequest.CreatedAt = new DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc);
+        approvedRequest.ReviewedAt = new DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc);
+        var rejectedRequest = CreateLeave(
+            manager.Id,
+            leaveType.Id,
+            new DateOnly(2026, 3, 24),
+            LeaveStatus.Rejected);
+        rejectedRequest.CreatedAt = new DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc);
+        rejectedRequest.ReviewedAt = new DateTime(2026, 3, 4, 10, 0, 0, DateTimeKind.Utc);
+        var outsideRequest = CreateLeave(
+            outsideEmployee.Id,
+            leaveType.Id,
+            new DateOnly(2026, 3, 25),
+            LeaveStatus.Approved);
+        outsideRequest.CreatedAt = new DateTime(2026, 3, 5, 10, 0, 0, DateTimeKind.Utc);
+        outsideRequest.ReviewedAt = new DateTime(2026, 3, 6, 10, 0, 0, DateTimeKind.Utc);
+        context.LeaveRequests.AddRange(approvedRequest, rejectedRequest, outsideRequest);
+        await context.SaveChangesAsync();
+
+        var service = new DashboardQueryService(
+            context,
+            new FixedTimeProvider(new DateTimeOffset(2026, 4, 15, 12, 0, 0, TimeSpan.Zero)));
+        var model = await service.GetManagerHomeAsync(manager.Id, department.Id);
+
+        Assert.NotNull(model);
+        Assert.True(model.HasMonthlyOvertimeTrend);
+        Assert.Equal(new[] { "Jan 26", "Feb 26", "Mar 26" }, model.MonthlyOvertimeTrendLabels);
+        Assert.Equal(new[] { 1d, 1d, 1d }, model.MonthlyOvertimeTrendHours);
+        Assert.Equal(0, model.MonthlyOvertimeHours);
+        Assert.Contains(model.RecentActivity, activity => activity.Title == "Leave request approved");
+        Assert.Contains(model.RecentActivity, activity => activity.Title == "Leave request rejected");
+        Assert.Contains(model.RecentActivity, activity => activity.Title == "Work hours recorded");
+        Assert.DoesNotContain(model.RecentActivity, activity => activity.EmployeeName.Contains("Private"));
     }
 
     [Fact]

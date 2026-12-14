@@ -125,6 +125,23 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
+    public async Task Manager_home_dashboard_shows_only_the_authenticated_managers_department()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateHomeController(fixture.ManagerUser);
+
+        var result = Assert.IsType<ViewResult>(await controller.Index());
+        var model = Assert.IsType<ManagerDashboardViewModel>(result.Model);
+
+        Assert.Equal("Engineering", model.DepartmentName);
+        Assert.Equal(2, model.EmployeeCount);
+        Assert.DoesNotContain(model.Employees, employee => employee.Id == fixture.OtherEmployee.Id);
+        Assert.DoesNotContain(
+            model.PendingLeaveApprovals,
+            request => request.Id == fixture.PendingExternalRequest.Id);
+    }
+
+    [Fact]
     public async Task Employee_directory_paginates_department_results()
     {
         await using var fixture = await AuthFixture.CreateAsync();
@@ -370,6 +387,16 @@ public class AuthorizationRegressionTests
                 _scope.ServiceProvider.GetRequiredService<IWorkLogService>(),
                 _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>());
             ConfigureController(controller, user, "Dashboard");
+            return controller;
+        }
+
+        public HomeController CreateHomeController(IdentityUser user)
+        {
+            var controller = new HomeController(
+                Context,
+                UserManager,
+                _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>());
+            ConfigureController(controller, user, "Home");
             return controller;
         }
 
