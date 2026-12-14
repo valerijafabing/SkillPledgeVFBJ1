@@ -12,6 +12,9 @@ namespace SkillPledgeVFBJ1.Controllers
 {
     public class HomeController : Controller
     {
+        private const string ClockMessageKey = "ClockMessage";
+        private const string ClockMessageIsErrorKey = "ClockMessageIsError";
+
         private readonly ApplicationDbContext _context;
         private readonly UserManager<IdentityUser> _userManager;
         private readonly IDashboardQueryService _dashboardQueryService;
@@ -55,6 +58,11 @@ namespace SkillPledgeVFBJ1.Controllers
                     dashboard.WidgetPreferences = (await _dashboardPreferenceService.GetPreferencesAsync(
                         manager.UserId,
                         isManager: true)).Widgets;
+                    dashboard.ShiftClock.IsVisible = dashboard.IsWidgetVisible("shift");
+                    dashboard.ShiftClock.SortOrder = dashboard.GetWidgetOrder("shift");
+                    dashboard.ShiftClock.Message = TempData[ClockMessageKey] as string;
+                    dashboard.ShiftClock.MessageIsError =
+                        TempData[ClockMessageIsErrorKey] as bool? ?? false;
                 }
 
                 return dashboard is null ? NotFound() : View(dashboard);

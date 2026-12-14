@@ -43,6 +43,7 @@ public enum ClockOutResult
     NoActiveShift,
     DifferentLocalDay,
     TooShort,
+    InvalidLocalTimeRange,
     BreakExceedsDuration,
     OverlapsExistingWorkLog,
     SaveFailed

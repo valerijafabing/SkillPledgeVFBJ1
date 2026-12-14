@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.ViewModels;
 
@@ -251,7 +252,9 @@ public sealed class DashboardQueryService(
                 FirstName = employeeData.FirstName,
                 LastName = employeeData.LastName,
                 DepartmentName = employeeData.DepartmentName,
-                AvatarInitials = GetAvatarInitials(employeeData.FirstName, employeeData.LastName)
+                AvatarInitials = EmployeeNameFormatter.GetInitials(
+                    employeeData.FirstName,
+                    employeeData.LastName)
             },
             CurrentDate = today,
             WorkLogs = yearWorkLogViewModels,
@@ -289,8 +292,7 @@ public sealed class DashboardQueryService(
             YearToDateWorkLogCount = yearWorkLogs.Count,
             PendingLeaveDays = pendingLeaveDays,
             Greeting = GetGreeting(localNow.Hour),
-            ClockInStartedAt = activeShift?.StartedAtUtc.LocalDateTime,
-            ClockInStartedAtUnixMilliseconds = activeShift?.StartedAtUtc.ToUnixTimeMilliseconds()
+            ShiftClock = CreateShiftClockViewModel(activeShift)
         };
     }
 
@@ -421,6 +423,11 @@ public sealed class DashboardQueryService(
 
         var localNow = timeProvider.GetLocalNow();
         var today = DateOnly.FromDateTime(localNow.DateTime);
+        var activeShift = await context.ActiveShifts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                shift => shift.EmployeeId == managerEmployeeId,
+                cancellationToken);
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var trendStart = monthStart.AddMonths(-5);
         var yearStart = new DateOnly(today.Year, 1, 1);
@@ -527,7 +534,9 @@ public sealed class DashboardQueryService(
                 {
                     FirstName = request.FirstName,
                     LastName = request.LastName,
-                    AvatarInitials = GetAvatarInitials(request.FirstName, request.LastName),
+                    AvatarInitials = EmployeeNameFormatter.GetInitials(
+                        request.FirstName,
+                        request.LastName),
                     LeaveBalance = employeeBalances[request.EmployeeId]
                 },
                 DepartmentName = request.DepartmentName,
@@ -745,9 +754,10 @@ public sealed class DashboardQueryService(
         {
             Greeting = GetGreeting(localNow.Hour),
             ManagerFirstName = managerFirstName.FirstName,
-            ManagerAvatarInitials = GetAvatarInitials(
+            ManagerAvatarInitials = EmployeeNameFormatter.GetInitials(
                 managerFirstName.FirstName,
                 managerFirstName.LastName),
+            ShiftClock = CreateShiftClockViewModel(activeShift),
             DepartmentName = department.Name,
             CurrentDate = today,
             EmployeeCount = employeeCount,
@@ -832,6 +842,23 @@ public sealed class DashboardQueryService(
         return new DateTimeOffset(localDateTime, localTimeZone.GetUtcOffset(localDateTime));
     }
 
+    private ShiftClockViewModel CreateShiftClockViewModel(ActiveShift? activeShift)
+    {
+        if (activeShift is null)
+        {
+            return new ShiftClockViewModel();
+        }
+
+        var startedAtLocal = TimeZoneInfo.ConvertTime(
+            activeShift.StartedAtUtc,
+            timeProvider.LocalTimeZone);
+        return new ShiftClockViewModel
+        {
+            StartedAtLocal = startedAtLocal.DateTime,
+            StartedAtUnixMilliseconds = activeShift.StartedAtUtc.ToUnixTimeMilliseconds()
+        };
+    }
+
     private static DateTimeOffset GetLocalTimestamp(
         DateTime utcTimestamp,
         TimeZoneInfo localTimeZone)
@@ -839,22 +866,6 @@ public sealed class DashboardQueryService(
         var timestamp = new DateTimeOffset(
             DateTime.SpecifyKind(utcTimestamp, DateTimeKind.Utc));
         return TimeZoneInfo.ConvertTime(timestamp, localTimeZone);
-    }
-
-    private static string GetAvatarInitials(string firstName, string lastName)
-    {
-        var initials = string.Concat(
-            GetNameInitial(firstName),
-            GetNameInitial(lastName));
-        return initials.Length == 0 ? "SP" : initials;
-    }
-
-    private static string GetNameInitial(string name)
-    {
-        var firstLetter = name.FirstOrDefault(char.IsLetterOrDigit);
-        return firstLetter == default
-            ? string.Empty
-            : char.ToUpperInvariant(firstLetter).ToString();
     }
 
     private static string GetGreeting(int hour) =>

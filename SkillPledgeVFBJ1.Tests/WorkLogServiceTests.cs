@@ -54,6 +54,54 @@ public class WorkLogServiceTests
     }
 
     [Fact]
+    public async Task Clock_out_after_one_minute_preserves_second_precision()
+    {
+        var options = CreateOptions();
+        var localStart = new DateTime(2026, 1, 15, 9, 0, 45, DateTimeKind.Unspecified)
+            .AddMilliseconds(500);
+        var startedAtUtc = ToUtc(localStart);
+        var endedAtUtc = startedAtUtc.AddMinutes(1).AddMilliseconds(250);
+        await SeedActiveShiftAsync(options, 1, startedAtUtc);
+
+        await using var context = new ApplicationDbContext(options);
+        var service = CreateService(context, endedAtUtc);
+
+        Assert.Equal(ClockOutResult.Saved, await service.ClockOutAsync(1, 0));
+
+        var savedWorkLog = await context.WorkLogs.SingleAsync();
+        var localEnd = TimeZoneInfo.ConvertTime(
+            endedAtUtc,
+            TimeZoneInfo.Local).DateTime;
+        Assert.Equal(TimeOnly.FromDateTime(localStart), savedWorkLog.StartTime);
+        Assert.Equal(TimeOnly.FromDateTime(localEnd), savedWorkLog.EndTime);
+        Assert.Equal(
+            TimeSpan.FromMinutes(1).Add(TimeSpan.FromMilliseconds(250)),
+            savedWorkLog.EndTime - savedWorkLog.StartTime);
+    }
+
+    [Fact]
+    public async Task Clock_out_rejects_same_day_shift_that_dst_cannot_represent_as_local_times()
+    {
+        var options = CreateOptions();
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        var localStart = new DateTime(2026, 3, 8, 1, 59, 30, DateTimeKind.Unspecified);
+        var startedAtUtc = new DateTimeOffset(
+            TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone));
+        var endedAtUtc = startedAtUtc.AddMinutes(2);
+        await SeedActiveShiftAsync(options, 1, startedAtUtc);
+
+        await using var context = new ApplicationDbContext(options);
+        var service = new WorkLogService(
+            context,
+            new FixedTimeProvider(endedAtUtc, timeZone),
+            NullLogger<WorkLogService>.Instance);
+
+        Assert.Equal(ClockOutResult.InvalidLocalTimeRange, await service.ClockOutAsync(1, 0));
+        Assert.True(await context.ActiveShifts.AnyAsync());
+        Assert.Empty(await context.WorkLogs.ToListAsync());
+    }
+
+    [Fact]
     public async Task Invalid_clock_out_keeps_the_active_shift()
     {
         var options = CreateOptions();
@@ -149,8 +197,12 @@ public class WorkLogServiceTests
             localDateTime,
             TimeZoneInfo.Local.GetUtcOffset(localDateTime)).ToUniversalTime();
 
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    private sealed class FixedTimeProvider(
+        DateTimeOffset utcNow,
+        TimeZoneInfo? localTimeZone = null) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
+
+        public override TimeZoneInfo LocalTimeZone => localTimeZone ?? base.LocalTimeZone;
     }
 }

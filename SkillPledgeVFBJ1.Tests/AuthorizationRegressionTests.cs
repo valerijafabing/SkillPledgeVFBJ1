@@ -188,8 +188,76 @@ public class AuthorizationRegressionTests
         var result = Assert.IsType<FileContentResult>(await controller.ExportPayrollCsv());
         var csv = Encoding.UTF8.GetString(result.FileContents);
 
+        Assert.Equal("text/csv", result.ContentType);
+        Assert.Matches(@"^WorkPulse_Payroll_\d{4}_\d{2}\.csv$", result.FileDownloadName);
+        Assert.StartsWith(Encoding.UTF8.GetString(Encoding.UTF8.GetPreamble()), csv);
         Assert.Contains(fixture.Employee.OIB, csv);
         Assert.DoesNotContain(fixture.OtherEmployee.OIB, csv);
+    }
+
+    [Fact]
+    public async Task Manager_can_clock_in_view_own_clock_and_clock_out_to_manager_dashboard()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var managerEmployeeId = await fixture.Context.Employees
+            .Where(employee => employee.UserId == fixture.ManagerUser.Id)
+            .Select(employee => employee.Id)
+            .SingleAsync();
+        var clockController = fixture.CreateDashboardController(fixture.ManagerUser);
+
+        var clockInResult = Assert.IsType<RedirectToActionResult>(
+            await clockController.ClockIn());
+        Assert.Equal("Home", clockInResult.ControllerName);
+        Assert.Equal("Index", clockInResult.ActionName);
+
+        var activeShift = await fixture.Context.ActiveShifts
+            .SingleAsync(shift => shift.EmployeeId == managerEmployeeId);
+        var homeController = fixture.CreateHomeController(fixture.ManagerUser);
+        var homeResult = Assert.IsType<ViewResult>(await homeController.Index());
+        var model = Assert.IsType<ManagerDashboardViewModel>(homeResult.Model);
+        Assert.True(model.ShiftClock.IsActive);
+        Assert.Equal(
+            activeShift.StartedAtUtc.ToUnixTimeMilliseconds(),
+            model.ShiftClock.StartedAtUnixMilliseconds);
+
+        activeShift.StartedAtUtc = TimeProvider.System.GetUtcNow().AddMinutes(-2);
+        await fixture.Context.SaveChangesAsync();
+        var clockOutResult = Assert.IsType<RedirectToActionResult>(
+            await clockController.ClockOut(new DashboardClockOutViewModel()));
+
+        Assert.Equal("Home", clockOutResult.ControllerName);
+        Assert.Equal("Index", clockOutResult.ActionName);
+        Assert.False(await fixture.Context.ActiveShifts.AnyAsync(
+            shift => shift.EmployeeId == managerEmployeeId));
+        Assert.True(await fixture.Context.WorkLogs.AnyAsync(
+            workLog => workLog.EmployeeId == managerEmployeeId));
+    }
+
+    [Fact]
+    public async Task Employee_can_clock_in_and_clock_out_after_one_minute()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var clockController = fixture.CreateDashboardController(fixture.EmployeeUser);
+
+        var clockInResult = Assert.IsType<RedirectToActionResult>(
+            await clockController.ClockIn());
+        Assert.Null(clockInResult.ControllerName);
+        Assert.Equal("Index", clockInResult.ActionName);
+
+        var activeShift = await fixture.Context.ActiveShifts
+            .SingleAsync(shift => shift.EmployeeId == fixture.Employee.Id);
+        activeShift.StartedAtUtc = TimeProvider.System.GetUtcNow().AddMinutes(-2);
+        await fixture.Context.SaveChangesAsync();
+
+        var clockOutResult = Assert.IsType<RedirectToActionResult>(
+            await clockController.ClockOut(new DashboardClockOutViewModel()));
+
+        Assert.Null(clockOutResult.ControllerName);
+        Assert.Equal("Index", clockOutResult.ActionName);
+        Assert.False(await fixture.Context.ActiveShifts.AnyAsync(
+            shift => shift.EmployeeId == fixture.Employee.Id));
+        Assert.True(await fixture.Context.WorkLogs.AnyAsync(
+            workLog => workLog.EmployeeId == fixture.Employee.Id));
     }
 
     [Fact]
@@ -419,6 +487,7 @@ public class AuthorizationRegressionTests
             services.AddScoped<IDashboardQueryService, DashboardQueryService>();
             services.AddScoped<IDashboardPreferenceService, DashboardPreferenceService>();
             services.AddScoped<IEmployeeService, EmployeeService>();
+            services.AddScoped<IPayrollCsvExportService, PayrollCsvExportService>();
             services.AddControllersWithViews();
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseInMemoryDatabase(databaseName)
@@ -455,7 +524,8 @@ public class AuthorizationRegressionTests
             var controller = new EmployeesController(
                 Context,
                 UserManager,
-                _scope.ServiceProvider.GetRequiredService<IEmployeeService>());
+                _scope.ServiceProvider.GetRequiredService<IEmployeeService>(),
+                _scope.ServiceProvider.GetRequiredService<IPayrollCsvExportService>());
             ConfigureController(controller, user, "Employees");
             return controller;
         }
@@ -498,6 +568,9 @@ public class AuthorizationRegressionTests
                     Options.Create(new SeasonalThemeOptions()),
                     TimeProvider.System));
             ConfigureController(controller, user, "Dashboard");
+            controller.TempData = new TempDataDictionary(
+                controller.HttpContext,
+                new TestTempDataProvider());
             return controller;
         }
 
@@ -509,6 +582,9 @@ public class AuthorizationRegressionTests
                 _scope.ServiceProvider.GetRequiredService<IDashboardQueryService>(),
                 _scope.ServiceProvider.GetRequiredService<IDashboardPreferenceService>());
             ConfigureController(controller, user, "Home");
+            controller.TempData = new TempDataDictionary(
+                controller.HttpContext,
+                new TestTempDataProvider());
             return controller;
         }
 

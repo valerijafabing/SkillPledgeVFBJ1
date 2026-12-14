@@ -22,6 +22,7 @@ builder.Services.AddOptions<SeasonalThemeOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton<SeasonalThemeAvailability>();
 builder.Services.AddScoped<IWorkLogService, WorkLogService>();
+builder.Services.AddScoped<IPayrollCsvExportService, PayrollCsvExportService>();
 builder.Services.AddScoped<ILeaveRequestService, LeaveRequestService>();
 builder.Services.AddScoped<IDashboardQueryService, DashboardQueryService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
