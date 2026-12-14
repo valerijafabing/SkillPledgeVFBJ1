@@ -2,19 +2,41 @@ using SkillPledgeVFBJ1.Models;
 
 namespace SkillPledgeVFBJ1.ViewModels;
 
-public class HomeViewModel
+public class ManagerDashboardViewModel
 {
+    public string Greeting { get; init; } = "Hello";
+
+    public string ManagerFirstName { get; init; } = string.Empty;
+
+    public string DepartmentName { get; init; } = string.Empty;
+
+    public int EmployeeCount { get; init; }
+
+    public int PendingLeaveCount { get; init; }
+
+    public int EmployeesOnLeaveCount { get; init; }
+
+    public int UpcomingAbsenceCount { get; init; }
+
+    public double MonthlyRegularHours { get; init; }
+
+    public double MonthlyOvertimeHours { get; init; }
+
+    public IReadOnlyList<DepartmentEmployeeSummaryViewModel> Employees { get; init; } = [];
+
     public IReadOnlyList<PendingLeaveApprovalViewModel> PendingLeaveApprovals { get; init; } = [];
 
-    public IReadOnlyList<DepartmentAbsenceGroupViewModel> AbsencesByDepartment { get; init; } = [];
-
-    public IReadOnlyList<DepartmentOverviewViewModel> Departments { get; init; } = [];
+    public IReadOnlyList<ApprovedAbsenceViewModel> UpcomingAbsences { get; init; } = [];
 
     public IReadOnlyList<string> DepartmentChartLabels { get; init; } = [];
 
     public IReadOnlyList<double> RegularHoursByDepartment { get; init; } = [];
 
     public IReadOnlyList<double> OvertimeHoursByDepartment { get; init; } = [];
+
+    public IReadOnlyList<int> EmployeeCountsByDepartment { get; init; } = [];
+
+    public IReadOnlyList<int> EmployeesOnLeaveByDepartment { get; init; } = [];
 
     public IReadOnlyList<string> LeaveTypeChartLabels { get; init; } = [];
 
@@ -51,15 +73,10 @@ public class HomeEmployeeViewModel
     public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
 }
 
-public class DepartmentAbsenceGroupViewModel
-{
-    public string DepartmentName { get; init; } = string.Empty;
-
-    public IReadOnlyList<ApprovedAbsenceViewModel> Absences { get; init; } = [];
-}
-
 public class ApprovedAbsenceViewModel
 {
+    public int EmployeeId { get; init; }
+
     public string EmployeeName { get; init; } = string.Empty;
 
     public string LeaveTypeName { get; init; } = string.Empty;
@@ -73,13 +90,17 @@ public class ApprovedAbsenceViewModel
     public LeaveStatus Status { get; init; }
 }
 
-public class DepartmentOverviewViewModel
+public class DepartmentEmployeeSummaryViewModel
 {
-    public string Name { get; init; } = string.Empty;
+    public int Id { get; init; }
 
-    public int EmployeeCount { get; init; }
+    public string FirstName { get; init; } = string.Empty;
 
-    public bool HasCurrentLeaveOverlap { get; init; }
+    public string LastName { get; init; } = string.Empty;
+
+    public bool IsOnLeaveToday { get; init; }
+
+    public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
 
     public double MonthlyRegularHours { get; init; }
 

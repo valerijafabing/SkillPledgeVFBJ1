@@ -8,7 +8,8 @@ public interface IDashboardQueryService
         int employeeId,
         CancellationToken cancellationToken = default);
 
-    Task<HomeViewModel?> GetManagerHomeAsync(
+    Task<ManagerDashboardViewModel?> GetManagerHomeAsync(
+        int managerEmployeeId,
         int departmentId,
         CancellationToken cancellationToken = default);
 }

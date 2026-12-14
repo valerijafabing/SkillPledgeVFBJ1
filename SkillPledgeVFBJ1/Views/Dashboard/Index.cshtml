@@ -1,215 +1,311 @@
 @model SkillPledgeVFBJ1.ViewModels.DashboardViewModel
 @{
-    ViewData["Title"] = "My WorkPulse";
+    ViewData["Title"] = "My dashboard";
+    var leaveUsedPercentage = Model.LeaveBalance.UsedPercentage.ToString(
+        "0.##",
+        System.Globalization.CultureInfo.InvariantCulture);
 }
 
-<div class="d-flex justify-content-between align-items-start mb-4">
-    <div>
-        <h1>My WorkPulse</h1>
-        <p class="text-muted mb-0">@Model.Employee.FirstName @Model.Employee.LastName · @Model.Employee.DepartmentName</p>
-    </div>
-</div>
-
-<section class="card wp-shift-card @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4" aria-labelledby="shift-clock-heading">
-    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+<div class="wp-dashboard">
+    <header class="wp-dashboard-hero wp-page-header">
         <div>
-            <h2 class="h5 mb-2" id="shift-clock-heading">Shift clock</h2>
-            @if (Model.ClockMessage is not null)
-            {
-                <div class="alert @(Model.ClockMessageIsError ? "alert-danger" : "alert-success") mb-2" role="status">@Model.ClockMessage</div>
-            }
-            @if (Model.ClockInStartedAt.HasValue)
-            {
-                <p class="mb-1">Shift started at <strong>@Model.ClockInStartedAt.Value.ToString("HH:mm")</strong></p>
-                <p class="mb-0">Elapsed time: <strong id="elapsed-shift-time" data-started-at="@Model.ClockInStartedAtUnixMilliseconds">00:00:00</strong></p>
-            }
-            else
-            {
-                <p class="mb-1">Current local time: <strong id="live-clock">--:--:--</strong></p>
-                <p class="text-muted mb-0">Clock in to start tracking your shift.</p>
-            }
+            <p class="wp-dashboard-kicker">Your workspace · @Model.Employee.DepartmentName</p>
+            <h1>@Model.Greeting, @Model.Employee.FirstName.</h1>
+            <p class="text-muted mb-0">Here's your work overview.</p>
         </div>
-        @if (Model.ClockInStartedAt.HasValue)
-        {
-            <form asp-controller="Dashboard" asp-action="ClockOut" method="post">
-                <div class="mb-2">
-                    <label for="BreakDurationMinutes" class="form-label">Break duration (minutes)</label>
-                    <input id="BreakDurationMinutes"
-                           name="BreakDurationMinutes"
-                           type="number"
-                           min="0"
-                           step="1"
-                           value="0"
-                           class="form-control" />
-                </div>
-                <button type="submit" class="btn btn-accent btn-lg">Clock Out &amp; Save Shift</button>
-            </form>
-        }
-        else
-        {
-            <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
-                <button type="submit" class="btn btn-primary btn-lg">Clock In Now</button>
-            </form>
-        }
-    </div>
-</section>
+        <a asp-controller="Employees"
+           asp-action="Timesheet"
+           asp-route-id="@Model.Employee.EmployeeId"
+           class="btn btn-outline-primary">View timesheet</a>
+    </header>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <section class="card wp-metric-card h-100">
-            <div class="card-body">
-                <h2 class="h6 text-muted">Remaining Vacation Days</h2>
-                <p class="display-6 mb-3">@Model.RemainingVacationDays</p>
-                <p class="mb-2"><strong>Annual leave (@Model.LeaveBalance.Year):</strong> @Model.LeaveBalance.UsedDays used, @Model.LeaveBalance.RemainingDays of @Model.LeaveBalance.EntitlementDays days remaining</p>
-                <div class="progress" role="progressbar" aria-label="Annual leave used" aria-valuenow="@Model.LeaveBalance.UsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar @(Model.LeaveBalance.UsedPercentage >= 100 ? "bg-danger" : string.Empty)" style="width: @Model.LeaveBalance.UsedPercentage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
-                </div>
-            </div>
-        </section>
-    </div>
-    <div class="col-md-4">
-        <section class="card wp-metric-card h-100">
-            <div class="card-body">
-                <h2 class="h6 text-muted">Total Worked Hours</h2>
-                <p class="display-6 mb-0">@Model.TotalWorkedHours.ToString("0.##")</p>
-            </div>
-        </section>
-    </div>
-    <div class="col-md-4">
-        <section class="card wp-metric-card h-100">
-            <div class="card-body">
-                <h2 class="h6 text-muted">Total Overtime Hours</h2>
-                <p class="display-6 mb-0">@Model.TotalOvertimeHours.ToString("0.##")</p>
-            </div>
-        </section>
-    </div>
-</div>
+    <nav class="wp-quick-actions mb-4" aria-label="Quick actions">
+        <a asp-controller="LeaveRequests" asp-action="Create" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true">+</span>
+            <span><strong>Request leave</strong><small>Plan time away</small></span>
+        </a>
+        <a asp-controller="WorkLogs" asp-action="Create" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true">↗</span>
+            <span><strong>Log working hours</strong><small>Add a completed shift</small></span>
+        </a>
+        <a asp-controller="Employees"
+           asp-action="Timesheet"
+           asp-route-id="@Model.Employee.EmployeeId"
+           class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true">◷</span>
+            <span><strong>View timesheet</strong><small>Review your records</small></span>
+        </a>
+        <a asp-controller="LeaveRequests" asp-action="Index" class="wp-quick-action">
+            <span class="wp-quick-action-icon" aria-hidden="true">▤</span>
+            <span><strong>Leave requests</strong><small>Check request status</small></span>
+        </a>
+    </nav>
 
-<section class="wp-panel mb-5">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h4 mb-0">My Work Logs</h2>
-        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-accent btn-sm">Log working hours</a>
-    </div>
-    @if (Model.WorkLogs.Count == 0)
-    {
-        <div class="wp-empty-state">
-            <p class="text-muted mb-2">No work logs yet.</p>
-            <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log your first shift</a>
-        </div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-striped align-middle">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Check-in</th>
-                        <th>Check-out</th>
-                        <th>Break (minutes)</th>
-                        <th>Net hours</th>
-                        <th>Regular hours</th>
-                        <th>Overtime hours</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var log in Model.WorkLogs)
+    <section class="wp-stat-grid mb-4" aria-label="Your work and leave summary">
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Annual leave entitlement</p>
+                <p class="wp-stat-value">@Model.LeaveBalance.EntitlementDays <span>days</span></p>
+                <p class="wp-stat-note">For @Model.LeaveBalance.Year</p>
+            </div>
+        </article>
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Used annual leave</p>
+                <p class="wp-stat-value">@Model.LeaveBalance.UsedDays <span>days</span></p>
+                <p class="wp-stat-note">Approved and deducted</p>
+            </div>
+        </article>
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Pending annual leave</p>
+                <p class="wp-stat-value">@Model.PendingLeaveDays <span>days</span></p>
+                <p class="wp-stat-note">Awaiting a decision</p>
+            </div>
+        </article>
+        <article class="card wp-stat-card wp-stat-card-accent">
+            <div class="card-body">
+                <p class="wp-stat-label">Remaining annual leave</p>
+                <p class="wp-stat-value">@Model.RemainingVacationDays <span>days</span></p>
+                <p class="wp-stat-note">Available this year</p>
+            </div>
+        </article>
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Hours this week</p>
+                <p class="wp-stat-value">@Model.WeeklyWorkedHours.ToString("0.##") <span>h</span></p>
+                <p class="wp-stat-note">Monday to today</p>
+            </div>
+        </article>
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Hours this month</p>
+                <p class="wp-stat-value">@Model.MonthlyWorkedHours.ToString("0.##") <span>h</span></p>
+                <p class="wp-stat-note">Recorded shifts</p>
+            </div>
+        </article>
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Overtime this year</p>
+                <p class="wp-stat-value">@Model.YearToDateOvertimeHours.ToString("0.##") <span>h</span></p>
+                <p class="wp-stat-note">Accumulated year to date</p>
+            </div>
+        </article>
+    </section>
+
+    <section class="card wp-shift-card wp-dashboard-shift @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4"
+             aria-labelledby="shift-clock-heading">
+        <div class="card-body">
+            <div class="wp-shift-status">
+                <div>
+                    <p class="wp-dashboard-kicker mb-1">Today</p>
+                    <h2 class="h4 mb-2" id="shift-clock-heading">Your shift</h2>
+                    @if (Model.ClockMessage is not null)
                     {
-                        <tr>
-                            <td>@log.Date.ToString("yyyy-MM-dd")</td>
-                            <td>@log.StartTime.ToString("HH:mm")</td>
-                            <td>@log.EndTime.ToString("HH:mm")</td>
-                            <td>@log.BreakDurationMinutes</td>
-                            <td>@log.DurationHours.ToString("0.##")</td>
-                            <td>@log.RegularHours.ToString("0.##")</td>
-                            <td>@log.OvertimeHours.ToString("0.##")</td>
-                            <td class="text-nowrap">
-                                @if (User.IsInRole("Manager"))
-                                {
-                                    <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary btn-sm">Edit</a>
-                                }
-                                <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-danger btn-sm">Delete</a>
-                            </td>
-                        </tr>
+                        <div class="alert @(Model.ClockMessageIsError ? "alert-danger" : "alert-success") mb-3"
+                             role="@(Model.ClockMessageIsError ? "alert" : "status")">@Model.ClockMessage</div>
                     }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
-
-<section class="wp-panel">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h4 mb-0">My Leave Requests</h2>
-        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-accent btn-sm">Request leave</a>
-    </div>
-    @if (Model.LeaveRequests.Count == 0)
-    {
-        <div class="wp-empty-state">
-            <p class="text-muted mb-2">No leave requests yet.</p>
-            <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request annual leave</a>
-        </div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-striped align-middle">
-                <thead>
-                    <tr>
-                        <th>Leave type</th>
-                        <th>Dates</th>
-                        <th>Working days</th>
-                        <th>Status</th>
-                        <th>Department availability</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var request in Model.LeaveRequests)
+                    @if (Model.ClockInStartedAt.HasValue)
                     {
-                        <tr>
-                            <td>@request.LeaveTypeName</td>
-                            <td>@request.StartDate.ToString("yyyy-MM-dd") – @request.EndDate.ToString("yyyy-MM-dd")</td>
-                            <td>@request.WorkingDaysCount</td>
-                            <td>
+                        <p class="mb-1">Clocked in at <strong>@Model.ClockInStartedAt.Value.ToString("HH:mm")</strong></p>
+                        <p class="text-muted mb-0">Elapsed time <strong id="elapsed-shift-time" data-started-at="@Model.ClockInStartedAtUnixMilliseconds">00:00:00</strong></p>
+                    }
+                    else
+                    {
+                        <p class="mb-1">Current time <strong id="live-clock">--:--:--</strong></p>
+                        <p class="text-muted mb-0">Clock in when you're ready to begin.</p>
+                    }
+                </div>
+                @if (Model.ClockInStartedAt.HasValue)
+                {
+                    <form asp-controller="Dashboard" asp-action="ClockOut" method="post" class="wp-shift-form">
+                        <label for="BreakDurationMinutes" class="form-label">Break (minutes)</label>
+                        <input id="BreakDurationMinutes"
+                               name="BreakDurationMinutes"
+                               type="number"
+                               min="0"
+                               max="2147483647"
+                               step="1"
+                               value="0"
+                               class="form-control mb-2" />
+                        <button type="submit" class="btn btn-accent btn-lg">Clock out and save</button>
+                    </form>
+                }
+                else
+                {
+                    <form asp-controller="Dashboard" asp-action="ClockIn" method="post">
+                        <button type="submit" class="btn btn-primary btn-lg">Clock in</button>
+                    </form>
+                }
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-5">
+            <section class="wp-panel h-100" aria-labelledby="leave-balance-heading">
+                <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                    <div>
+                        <p class="wp-dashboard-kicker mb-1">Annual leave</p>
+                        <h2 class="h4 mb-0" id="leave-balance-heading">Your balance</h2>
+                    </div>
+                    <span class="wp-balance-total">@Model.RemainingVacationDays days left</span>
+                </div>
+                <p class="mb-2">@Model.LeaveBalance.UsedDays used of @Model.LeaveBalance.EntitlementDays days</p>
+                <div class="progress wp-leave-progress"
+                     role="progressbar"
+                     aria-label="Annual leave used"
+                     aria-valuenow="@leaveUsedPercentage"
+                     aria-valuemin="0"
+                     aria-valuemax="100">
+                    <div class="progress-bar" style="width: @leaveUsedPercentage%"></div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted mt-2">
+                    <span>Used: @Model.LeaveBalance.UsedDays days</span>
+                    <span>Remaining: @Model.RemainingVacationDays days</span>
+                </div>
+            </section>
+        </div>
+        <div class="col-lg-7">
+            <section class="wp-panel h-100" aria-labelledby="upcoming-leave-heading">
+                <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                    <div>
+                        <p class="wp-dashboard-kicker mb-1">Time away</p>
+                        <h2 class="h4 mb-0" id="upcoming-leave-heading">Upcoming approved leave</h2>
+                    </div>
+                    <a asp-controller="LeaveRequests" asp-action="Index" class="wp-section-link">All requests</a>
+                </div>
+                @if (Model.UpcomingApprovedLeave.Count == 0)
+                {
+                    <div class="wp-empty-state">
+                        <p class="text-muted mb-0">You have no upcoming approved leave.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="wp-activity-list">
+                        @foreach (var request in Model.UpcomingApprovedLeave.Take(4))
+                        {
+                            <div class="wp-activity-row">
+                                <span class="wp-activity-mark" aria-hidden="true"></span>
+                                <div class="flex-grow-1">
+                                    <strong>@request.LeaveTypeName</strong>
+                                    <div class="small text-muted">@request.StartDate.ToString("MMM d") – @request.EndDate.ToString("MMM d, yyyy") · @request.WorkingDaysCount working days</div>
+                                </div>
                                 <partial name="_LeaveStatusBadge" model="request.Status" />
-                                @if (request.RejectionReason is not null)
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-xl-6">
+            <section class="wp-panel h-100" aria-labelledby="recent-work-heading">
+                <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                    <div>
+                        <p class="wp-dashboard-kicker mb-1">Time tracking</p>
+                        <h2 class="h4 mb-0" id="recent-work-heading">Recent working hours</h2>
+                    </div>
+                    <a asp-controller="Employees"
+                       asp-action="Timesheet"
+                       asp-route-id="@Model.Employee.EmployeeId"
+                       class="wp-section-link">Full timesheet</a>
+                </div>
+                @if (Model.RecentWorkLogs.Count == 0)
+                {
+                    <div class="wp-empty-state">
+                        <p class="text-muted mb-2">No working hours have been logged yet.</p>
+                        <a asp-controller="WorkLogs" asp-action="Create" class="btn btn-primary btn-sm">Log hours</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table wp-dashboard-table align-middle mb-0">
+                            <thead>
+                                <tr><th>Date</th><th>Shift</th><th>Net hours</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var log in Model.RecentWorkLogs)
                                 {
-                                    <div class="small text-danger">@request.RejectionReason</div>
+                                    <tr>
+                                        <td>@log.Date.ToString("MMM d, yyyy")</td>
+                                        <td>@log.StartTime.ToString("HH:mm")–@log.EndTime.ToString("HH:mm")</td>
+                                        <td>@log.DurationHours.ToString("0.##") h</td>
+                                        <td class="text-end">
+                                            @if (User.IsInRole("Manager"))
+                                            {
+                                                <a asp-controller="WorkLogs" asp-action="Edit" asp-route-id="@log.Id" class="btn btn-outline-primary btn-sm">Edit</a>
+                                            }
+                                            <a asp-controller="WorkLogs" asp-action="Delete" asp-route-id="@log.Id" class="btn btn-outline-danger btn-sm">Delete</a>
+                                        </td>
+                                    </tr>
                                 }
-                            </td>
-                            <td>
-                                @if (request.HasDepartmentOverlap)
-                                {
-                                    <span class="badge text-bg-warning">Department overlap</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">No overlap</span>
-                                }
-                            </td>
-                            <td class="text-nowrap">
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+        <div class="col-xl-6">
+            <section class="wp-panel h-100" aria-labelledby="recent-leave-heading">
+                <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                    <div>
+                        <p class="wp-dashboard-kicker mb-1">Requests</p>
+                        <h2 class="h4 mb-0" id="recent-leave-heading">Recent leave activity</h2>
+                    </div>
+                    <a asp-controller="LeaveRequests" asp-action="Index" class="wp-section-link">All requests</a>
+                </div>
+                @if (Model.RecentLeaveRequests.Count == 0)
+                {
+                    <div class="wp-empty-state">
+                        <p class="text-muted mb-2">No leave requests yet.</p>
+                        <a asp-controller="LeaveRequests" asp-action="Create" class="btn btn-primary btn-sm">Request leave</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="wp-activity-list">
+                        @foreach (var request in Model.RecentLeaveRequests)
+                        {
+                            <div class="wp-activity-row align-items-start">
+                                <span class="wp-activity-mark" aria-hidden="true"></span>
+                                <div class="flex-grow-1">
+                                    <div class="d-flex flex-wrap justify-content-between gap-2">
+                                        <strong>@request.LeaveTypeName</strong>
+                                        <partial name="_LeaveStatusBadge" model="request.Status" />
+                                    </div>
+                                    <div class="small text-muted">@request.StartDate.ToString("MMM d") – @request.EndDate.ToString("MMM d, yyyy") · @request.WorkingDaysCount working days</div>
+                                    @if (request.HasDepartmentOverlap)
+                                    {
+                                        <span class="badge text-bg-warning mt-2">Department overlap</span>
+                                    }
+                                    @if (request.RejectionReason is not null)
+                                    {
+                                        <p class="small text-danger mb-0 mt-1">@request.RejectionReason</p>
+                                    }
+                                </div>
                                 @if (request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
                                 {
                                     <form asp-controller="LeaveRequests"
                                           asp-action="Withdraw"
                                           asp-route-id="@request.Id"
-                                          method="post"
-                                          class="d-inline"
-                                          onsubmit="return confirm('Withdraw this pending leave request?');">
+                                          method="post">
                                         <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Dashboard")" />
                                         <button type="submit" class="btn btn-outline-danger btn-sm">Withdraw</button>
                                     </form>
                                 }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
         </div>
-    }
-</section>
+    </div>
+</div>
 
 @section Scripts {
     <script>

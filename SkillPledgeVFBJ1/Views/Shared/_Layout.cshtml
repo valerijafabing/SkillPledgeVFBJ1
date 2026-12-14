@@ -91,7 +91,7 @@
                 <nav class="wp-primary-nav" aria-label="Primary navigation">
                     @if (isManager)
                     {
-                        <a class="wp-nav-link @NavClass("Dashboard", "Index")" asp-controller="Dashboard" asp-action="Index">
+                        <a class="wp-nav-link @NavClass("Home", "Index")" asp-controller="Home" asp-action="Index">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-grid"></use></svg>
                             <span>Dashboard</span>
                         </a>
@@ -110,10 +110,6 @@
                         <a class="wp-nav-link @NavClass("LeaveRequests", "LeaveCalendar")" asp-controller="LeaveRequests" asp-action="LeaveCalendar">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-calendar"></use></svg>
                             <span>Team Calendar</span>
-                        </a>
-                        <a class="wp-nav-link @NavClass("Home", "Index")" asp-controller="Home" asp-action="Index">
-                            <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-building"></use></svg>
-                            <span>Department Overview</span>
                         </a>
                         <a class="wp-nav-link" asp-controller="Employees" asp-action="ExportPayrollCsv">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-file"></use></svg>
