@@ -31,25 +31,98 @@ public sealed class DashboardQueryService(
             return null;
         }
 
-        var workLogs = await context.WorkLogs
+        var localNow = timeProvider.GetLocalNow();
+        var today = DateOnly.FromDateTime(localNow.DateTime);
+        var year = today.Year;
+        var yearStart = new DateOnly(year, 1, 1);
+        var yearEnd = year == 9999 ? DateOnly.MaxValue : new DateOnly(year, 12, 31);
+        var monthStart = new DateOnly(year, today.Month, 1);
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var previousWeekStart = weekStart.AddDays(-7);
+        var previousWeekEnd = weekStart.AddDays(-1);
+        var workLogPeriodStart = previousWeekStart < yearStart ? previousWeekStart : yearStart;
+
+        var recentWorkLogDates = await context.WorkLogs
             .AsNoTracking()
-            .Where(workLog => workLog.EmployeeId == employeeId)
+            .Where(workLog => workLog.EmployeeId == employeeId && workLog.Date <= today)
             .OrderByDescending(workLog => workLog.Date)
             .ThenByDescending(workLog => workLog.StartTime)
+            .Take(5)
+            .Select(workLog => workLog.Date)
             .ToListAsync(cancellationToken);
-        var leaveRequests = await context.LeaveRequests
+        var periodWorkLogs = await context.WorkLogs
             .AsNoTracking()
-            .Include(request => request.LeaveType)
+            .Where(workLog =>
+                workLog.EmployeeId == employeeId &&
+                ((workLog.Date >= workLogPeriodStart && workLog.Date <= today) ||
+                 recentWorkLogDates.Contains(workLog.Date)))
+            .OrderByDescending(workLog => workLog.Date)
+            .ThenByDescending(workLog => workLog.StartTime)
+            .Select(workLog => new WorkLog
+            {
+                Id = workLog.Id,
+                EmployeeId = workLog.EmployeeId,
+                Date = workLog.Date,
+                StartTime = workLog.StartTime,
+                EndTime = workLog.EndTime,
+                BreakDurationMinutes = workLog.BreakDurationMinutes
+            })
+            .ToListAsync(cancellationToken);
+        var yearWorkLogs = periodWorkLogs
+            .Where(workLog => workLog.Date >= yearStart && workLog.Date <= today)
+            .ToList();
+        var recentWorkLogHourBreakdowns = new Employee
+        {
+            WorkLogs = periodWorkLogs
+        }.CalculateWorkLogHourBreakdowns();
+        var yearEmployee = new Employee
+        {
+            TotalVacationDays = employeeData.TotalVacationDays,
+            WorkLogs = yearWorkLogs
+        };
+
+        var balanceLeaveRows = await context.LeaveRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.EmployeeId == employeeId &&
+                request.LeaveType.DeductsFromVacation &&
+                (request.Status == LeaveStatus.Approved || request.Status == LeaveStatus.Pending) &&
+                request.StartDate <= yearEnd &&
+                request.EndDate >= yearStart)
+            .Select(request => new
+            {
+                request.StartDate,
+                request.EndDate,
+                request.Status
+            })
+            .ToListAsync(cancellationToken);
+        yearEmployee.LeaveRequests = balanceLeaveRows
+            .Where(request => request.Status == LeaveStatus.Approved)
+            .Select(request => new LeaveRequest
+            {
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                Status = LeaveStatus.Approved,
+                LeaveType = new LeaveType { DeductsFromVacation = true }
+            })
+            .ToList();
+
+        var recentLeaveRows = await context.LeaveRequests
+            .AsNoTracking()
             .Where(request => request.EmployeeId == employeeId)
             .OrderByDescending(request => request.CreatedAt)
             .ThenByDescending(request => request.StartDate)
-            .ToListAsync(cancellationToken);
-        var overlapByRequestId = await context.LeaveRequests
-            .AsNoTracking()
-            .Where(request => request.EmployeeId == employeeId)
+            .Take(5)
             .Select(request => new
             {
                 request.Id,
+                LeaveTypeName = request.LeaveType.Name,
+                request.StartDate,
+                request.EndDate,
+                request.WorkingDaysCount,
+                request.Status,
+                request.RejectionReason,
+                request.CreatedAt,
                 HasDepartmentOverlap = context.LeaveRequests.Any(otherRequest =>
                     otherRequest.Id != request.Id &&
                     otherRequest.Employee.DepartmentId == employeeData.DepartmentId &&
@@ -58,70 +131,117 @@ public sealed class DashboardQueryService(
                     request.StartDate <= otherRequest.EndDate &&
                     request.EndDate >= otherRequest.StartDate)
             })
-            .ToDictionaryAsync(request => request.Id, request => request.HasDepartmentOverlap, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var recentLeaveRequests = recentLeaveRows
+            .Select(request => CreateLeaveRequestViewModel(
+                request.Id,
+                request.LeaveTypeName,
+                request.StartDate,
+                request.EndDate,
+                request.WorkingDaysCount,
+                request.Status,
+                request.RejectionReason,
+                request.HasDepartmentOverlap,
+                request.CreatedAt,
+                today))
+            .ToList();
+
+        var upcomingLeaveRows = await context.LeaveRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.EmployeeId == employeeId &&
+                request.Status == LeaveStatus.Approved &&
+                request.EndDate >= today)
+            .OrderBy(request => request.StartDate)
+            .ThenBy(request => request.Id)
+            .Take(5)
+            .Select(request => new
+            {
+                request.Id,
+                LeaveTypeName = request.LeaveType.Name,
+                request.StartDate,
+                request.EndDate,
+                request.WorkingDaysCount,
+                request.Status,
+                request.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+        var upcomingApprovedLeave = upcomingLeaveRows
+            .Select(request => CreateLeaveRequestViewModel(
+                request.Id,
+                request.LeaveTypeName,
+                request.StartDate,
+                request.EndDate,
+                request.WorkingDaysCount,
+                request.Status,
+                rejectionReason: null,
+                hasDepartmentOverlap: false,
+                request.CreatedAt,
+                today))
+            .ToList();
+
         var activeShift = await context.ActiveShifts
             .AsNoTracking()
             .SingleOrDefaultAsync(
                 shift => shift.EmployeeId == employeeId,
                 cancellationToken);
 
-        var domainEmployee = new Employee
-        {
-            TotalVacationDays = employeeData.TotalVacationDays,
-            WorkLogs = workLogs,
-            LeaveRequests = leaveRequests
-        };
-        var hourBreakdowns = domainEmployee.CalculateWorkLogHourBreakdowns();
-        var localNow = timeProvider.GetLocalNow();
-        var today = DateOnly.FromDateTime(localNow.DateTime);
-        var year = today.Year;
-        var yearStart = new DateOnly(year, 1, 1);
-        var yearEnd = year == 9999 ? DateOnly.MaxValue : new DateOnly(year, 12, 31);
-        var monthStart = new DateOnly(year, today.Month, 1);
-        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
-        var annualEntitlement = domainEmployee.CalculateAnnualVacationEntitlement(year);
-        var usedVacationDays = domainEmployee.CalculateUsedVacationDays(year);
-        var remainingVacationDays = domainEmployee.CalculateRemainingVacationDays(year);
+        var annualEntitlement = yearEmployee.CalculateAnnualVacationEntitlement(year);
+        var usedVacationDays = yearEmployee.CalculateUsedVacationDays(year);
+        var remainingVacationDays = yearEmployee.CalculateRemainingVacationDays(year);
         var usedPercentage = annualEntitlement <= 0
             ? 0
             : Math.Clamp((double)usedVacationDays / annualEntitlement * 100, 0, 100);
-        var workLogViewModels = workLogs.Select(workLog => new DashboardWorkLogViewModel
-        {
-            Id = workLog.Id,
-            Date = workLog.Date,
-            StartTime = workLog.StartTime,
-            EndTime = workLog.EndTime,
-            BreakDurationMinutes = workLog.BreakDurationMinutes,
-            DurationHours = workLog.CalculateDurationHours(),
-            RegularHours = hourBreakdowns[workLog].RegularHours,
-            OvertimeHours = hourBreakdowns[workLog].OvertimeHours
-        }).ToList();
-        var leaveRequestViewModels = leaveRequests.Select(request => new DashboardLeaveRequestViewModel
-        {
-            Id = request.Id,
-            LeaveTypeName = request.LeaveType.Name,
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            WorkingDaysCount = request.WorkingDaysCount,
-            Status = request.Status,
-            RejectionReason = request.RejectionReason,
-            HasDepartmentOverlap = overlapByRequestId[request.Id]
-        }).ToList();
-        var pendingLeaveDays = leaveRequests
-            .Where(request =>
-                request.Status == LeaveStatus.Pending &&
-                request.LeaveType.DeductsFromVacation &&
-                request.StartDate <= yearEnd &&
-                request.EndDate >= yearStart)
+        var yearWorkLogViewModels = yearWorkLogs.Select(workLog => CreateWorkLogViewModel(
+            workLog,
+            recentWorkLogHourBreakdowns[workLog]))
+            .ToList();
+        var recentWorkLogViewModels = periodWorkLogs
+            .OrderByDescending(workLog => workLog.Date)
+            .ThenByDescending(workLog => workLog.StartTime)
+            .Take(5)
+            .Select(workLog => CreateWorkLogViewModel(
+                workLog,
+                recentWorkLogHourBreakdowns[workLog]))
+            .ToList();
+        var recentActivity = recentWorkLogViewModels
+            .Select(workLog => new DashboardActivityViewModel
+            {
+                ActivityAt = GetLocalShiftTimestamp(workLog.Date, workLog.EndTime, timeProvider.LocalTimeZone),
+                WorkLog = workLog
+            })
+            .Concat(recentLeaveRequests.Select(request => new DashboardActivityViewModel
+            {
+                ActivityAt = TimeZoneInfo.ConvertTime(
+                    new DateTimeOffset(DateTime.SpecifyKind(request.CreatedAtUtc, DateTimeKind.Utc)),
+                    timeProvider.LocalTimeZone),
+                LeaveRequest = request
+            }))
+            .OrderByDescending(activity => activity.ActivityAt)
+            .Take(5)
+            .ToList();
+        var pendingLeaveDays = balanceLeaveRows
+            .Where(request => request.Status == LeaveStatus.Pending)
             .Sum(request => LeaveRequest.CalculateWorkingDays(
                 request.StartDate < yearStart ? yearStart : request.StartDate,
                 request.EndDate > yearEnd ? yearEnd : request.EndDate));
-        var upcomingApprovedLeave = leaveRequestViewModels
-            .Where(request =>
-                request.Status == LeaveStatus.Approved &&
-                request.EndDate >= today)
-            .OrderBy(request => request.StartDate)
+        var weeklyWorkLogs = periodWorkLogs
+            .Where(workLog => workLog.Date >= weekStart && workLog.Date <= today)
             .ToList();
+        var previousWeekWorkLogs = periodWorkLogs
+            .Where(workLog => workLog.Date >= previousWeekStart && workLog.Date <= previousWeekEnd)
+            .ToList();
+        var previousWeekWorkdays = Enumerable.Range(0, 5)
+            .Select(day => previousWeekStart.AddDays(day))
+            .ToHashSet();
+        var recordedPreviousWeekWorkdays = previousWeekWorkLogs
+            .Where(workLog => workLog.Date.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
+            .Select(workLog => workLog.Date)
+            .ToHashSet();
+        var previousWeekWorkedHours = previousWeekWorkLogs
+            .Sum(workLog => workLog.CalculateDurationHours());
+        var yearToDateWorkedHours = yearEmployee.CalculateTotalWorkedHours();
+        var yearToDateOvertimeHours = yearEmployee.CalculateTotalOvertimeHours(yearStart, today);
 
         return new DashboardViewModel
         {
@@ -130,13 +250,16 @@ public sealed class DashboardQueryService(
                 EmployeeId = employeeData.Id,
                 FirstName = employeeData.FirstName,
                 LastName = employeeData.LastName,
-                DepartmentName = employeeData.DepartmentName
+                DepartmentName = employeeData.DepartmentName,
+                AvatarInitials = GetAvatarInitials(employeeData.FirstName, employeeData.LastName)
             },
-            WorkLogs = workLogViewModels,
-            RecentWorkLogs = workLogViewModels.Take(5).ToList(),
-            LeaveRequests = leaveRequestViewModels,
-            RecentLeaveRequests = leaveRequestViewModels.Take(5).ToList(),
+            CurrentDate = today,
+            WorkLogs = yearWorkLogViewModels,
+            RecentWorkLogs = recentWorkLogViewModels,
+            LeaveRequests = recentLeaveRequests,
+            RecentLeaveRequests = recentLeaveRequests,
             UpcomingApprovedLeave = upcomingApprovedLeave,
+            RecentActivity = recentActivity,
             LeaveBalance = new DashboardLeaveBalanceViewModel
             {
                 Year = year,
@@ -145,15 +268,25 @@ public sealed class DashboardQueryService(
                 RemainingDays = remainingVacationDays,
                 UsedPercentage = usedPercentage
             },
-            TotalWorkedHours = domainEmployee.CalculateTotalWorkedHours(),
-            TotalOvertimeHours = domainEmployee.CalculateTotalOvertimeHours(),
-            WeeklyWorkedHours = workLogs
-                .Where(workLog => workLog.Date >= weekStart && workLog.Date <= today)
+            TotalWorkedHours = yearToDateWorkedHours,
+            TotalOvertimeHours = yearToDateOvertimeHours,
+            WeeklyWorkedHours = weeklyWorkLogs
                 .Sum(workLog => workLog.CalculateDurationHours()),
-            MonthlyWorkedHours = workLogs
+            PreviousWeekWorkedHours = previousWeekWorkedHours,
+            WeeklyHoursDifference = weeklyWorkLogs.Sum(workLog => workLog.CalculateDurationHours()) -
+                                    previousWeekWorkedHours,
+            HasPreviousWeekComparison = previousWeekWorkdays.All(recordedPreviousWeekWorkdays.Contains),
+            MonthlyWorkedHours = yearWorkLogs
                 .Where(workLog => workLog.Date >= monthStart && workLog.Date <= today)
                 .Sum(workLog => workLog.CalculateDurationHours()),
-            YearToDateOvertimeHours = domainEmployee.CalculateTotalOvertimeHours(yearStart, today),
+            MonthlyWorkdaysCount = yearWorkLogs
+                .Where(workLog => workLog.Date >= monthStart && workLog.Date <= today)
+                .Select(workLog => workLog.Date)
+                .Distinct()
+                .Count(),
+            YearToDateWorkedHours = yearToDateWorkedHours,
+            YearToDateOvertimeHours = yearToDateOvertimeHours,
+            YearToDateWorkLogCount = yearWorkLogs.Count,
             PendingLeaveDays = pendingLeaveDays,
             Greeting = GetGreeting(localNow.Hour),
             ClockInStartedAt = activeShift?.StartedAtUtc.LocalDateTime,
@@ -414,6 +547,72 @@ public sealed class DashboardQueryService(
             LeaveTypeChartLabels = leaveTypeRequests.Select(item => item.Name).ToList(),
             LeaveRequestCountsByType = leaveTypeRequests.Select(item => item.RequestCount).ToList()
         };
+    }
+
+    private static DashboardWorkLogViewModel CreateWorkLogViewModel(
+        WorkLog workLog,
+        WorkLogHourBreakdown breakdown) =>
+        new()
+        {
+            Id = workLog.Id,
+            Date = workLog.Date,
+            StartTime = workLog.StartTime,
+            EndTime = workLog.EndTime,
+            BreakDurationMinutes = workLog.BreakDurationMinutes,
+            DurationHours = workLog.CalculateDurationHours(),
+            RegularHours = breakdown.RegularHours,
+            OvertimeHours = breakdown.OvertimeHours
+        };
+
+    private static DashboardLeaveRequestViewModel CreateLeaveRequestViewModel(
+        int id,
+        string leaveTypeName,
+        DateOnly startDate,
+        DateOnly endDate,
+        int workingDaysCount,
+        LeaveStatus status,
+        string? rejectionReason,
+        bool hasDepartmentOverlap,
+        DateTime createdAtUtc,
+        DateOnly today) =>
+        new()
+        {
+            Id = id,
+            LeaveTypeName = leaveTypeName,
+            StartDate = startDate,
+            EndDate = endDate,
+            WorkingDaysCount = workingDaysCount,
+            Status = status,
+            RejectionReason = rejectionReason,
+            HasDepartmentOverlap = hasDepartmentOverlap,
+            CreatedAtUtc = createdAtUtc,
+            DaysUntilStart = Math.Max(0, startDate.DayNumber - today.DayNumber),
+            IsCurrentlyActive = startDate <= today && endDate >= today
+        };
+
+    private static DateTimeOffset GetLocalShiftTimestamp(
+        DateOnly date,
+        TimeOnly time,
+        TimeZoneInfo localTimeZone)
+    {
+        var localDateTime = date.ToDateTime(time, DateTimeKind.Unspecified);
+        return new DateTimeOffset(localDateTime, localTimeZone.GetUtcOffset(localDateTime));
+    }
+
+    private static string GetAvatarInitials(string firstName, string lastName)
+    {
+        var initials = string.Concat(
+            GetNameInitial(firstName),
+            GetNameInitial(lastName));
+        return initials.Length == 0 ? "SP" : initials;
+    }
+
+    private static string GetNameInitial(string name)
+    {
+        var firstLetter = name.FirstOrDefault(char.IsLetterOrDigit);
+        return firstLetter == default
+            ? string.Empty
+            : char.ToUpperInvariant(firstLetter).ToString();
     }
 
     private static string GetGreeting(int hour) =>

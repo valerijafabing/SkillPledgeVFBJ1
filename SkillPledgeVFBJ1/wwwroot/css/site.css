@@ -1462,6 +1462,194 @@ textarea.form-control {
   text-transform: uppercase;
 }
 
+.wp-employee-hero {
+  align-items: center;
+}
+
+.wp-employee-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.wp-employee-date {
+  color: var(--wp-text-muted);
+  font-size: .82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wp-dashboard-avatar {
+  width: 3rem;
+  height: 3rem;
+  flex-basis: 3rem;
+  color: var(--wp-navy);
+  background: rgba(255, 177, 98, .36);
+  font-size: .9rem;
+}
+
+.wp-employee-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.wp-summary-inline {
+  display: flex;
+  justify-content: space-between;
+  gap: .6rem;
+  margin-bottom: .6rem;
+  color: var(--wp-navy);
+  font-size: .76rem;
+  font-weight: 600;
+}
+
+.wp-week-comparison {
+  font-weight: 650;
+}
+
+.wp-week-comparison.is-positive {
+  color: var(--wp-success);
+}
+
+.wp-week-comparison.is-negative {
+  color: #87531f;
+}
+
+.wp-week-comparison.is-neutral {
+  color: var(--wp-text-muted);
+}
+
+.wp-shift-copy {
+  min-width: 0;
+}
+
+.wp-shift-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .42rem;
+  margin-bottom: .65rem;
+  padding: .32rem .62rem;
+  border: 1px solid rgba(46, 106, 81, .22);
+  border-radius: 999px;
+  color: var(--wp-success);
+  background: rgba(46, 106, 81, .08);
+  font-size: .74rem;
+  font-weight: 700;
+}
+
+.wp-shift-active-badge > span {
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: var(--wp-success);
+  box-shadow: 0 0 0 .2rem rgba(46, 106, 81, .12);
+}
+
+.wp-leave-ring-layout {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.wp-leave-ring {
+  flex: 0 0 9rem;
+  width: 9rem;
+  height: 9rem;
+  overflow: visible;
+}
+
+.wp-leave-ring-track,
+.wp-leave-ring-value {
+  fill: none;
+  stroke-width: 10;
+  transform: rotate(-90deg);
+  transform-origin: 60px 60px;
+}
+
+.wp-leave-ring-track {
+  stroke: #e6dfd4;
+}
+
+.wp-leave-ring-value {
+  stroke: var(--wp-orange);
+  stroke-linecap: round;
+  transition: stroke-dashoffset .5s ease;
+}
+
+.wp-leave-ring-percentage,
+.wp-leave-ring-caption {
+  text-anchor: middle;
+  font-family: "Inter", "Segoe UI", Arial, sans-serif;
+}
+
+.wp-leave-ring-percentage {
+  fill: var(--wp-navy);
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.wp-leave-ring-caption {
+  fill: var(--wp-text-muted);
+  font-size: .62rem;
+  font-weight: 600;
+}
+
+.wp-leave-ring-summary {
+  min-width: 0;
+}
+
+.wp-upcoming-leave-row {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: .85rem 0;
+  border-bottom: 1px solid var(--wp-border);
+}
+
+.wp-upcoming-leave-row:first-child {
+  padding-top: 0;
+}
+
+.wp-upcoming-leave-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.wp-upcoming-leave-heading,
+.wp-activity-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.wp-recent-activity-row {
+  align-items: flex-start;
+}
+
+.wp-activity-date {
+  flex: 0 0 auto;
+  color: var(--wp-text-muted);
+  font-size: .76rem;
+}
+
+.wp-year-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.wp-year-summary-grid article {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--wp-border);
+  border-radius: .8rem;
+  background: var(--wp-paper-muted);
+}
+
+.wp-year-summary-grid article .wp-stat-value {
+  margin-bottom: 0;
+}
+
 .wp-quick-actions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1786,7 +1974,9 @@ textarea.form-control {
   .wp-quick-actions,
   .wp-manager-dashboard .wp-quick-actions,
   .wp-stat-grid,
-  .wp-manager-stat-grid {
+  .wp-manager-stat-grid,
+  .wp-employee-summary-grid,
+  .wp-year-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1811,8 +2001,26 @@ textarea.form-control {
   .wp-quick-actions,
   .wp-manager-dashboard .wp-quick-actions,
   .wp-stat-grid,
-  .wp-manager-stat-grid {
+  .wp-manager-stat-grid,
+  .wp-employee-summary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .wp-employee-hero-meta {
+    justify-content: space-between;
+  }
+
+  .wp-leave-ring-layout {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .wp-year-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wp-recent-activity-row {
+    flex-wrap: wrap;
   }
 
   .wp-section-heading {
