@@ -1,0 +1,51 @@
+@model NotificationListViewModel
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="wp-page-header d-flex justify-content-between align-items-start gap-3">
+    <div>
+        <p class="wp-dashboard-kicker">Your workspace</p>
+        <h1>Notifications</h1>
+        <p class="text-muted mb-0">@Model.UnreadCount unread</p>
+    </div>
+    @if (Model.UnreadCount > 0)
+    {
+        <form asp-action="MarkAllAsRead" method="post">
+            <button type="submit" class="btn btn-outline-secondary">Mark all as read</button>
+        </form>
+    }
+</div>
+
+<section class="wp-panel" aria-label="Your notifications">
+    @if (Model.Notifications.Count == 0)
+    {
+        <div class="wp-empty-state">
+            <p class="text-muted mb-0">You're all caught up. New updates will appear here.</p>
+        </div>
+    }
+    else
+    {
+        <div class="wp-activity-list">
+            @foreach (var notification in Model.Notifications)
+            {
+                <article class="wp-activity-row @(notification.IsRead ? string.Empty : "wp-notification-unread")">
+                    <div class="flex-grow-1">
+                        <a href="@notification.Destination" class="text-decoration-none">
+                            <strong>@notification.Message</strong>
+                        </a>
+                        <div class="small text-muted">
+                            @notification.CreatedAtUtc.ToString("MMM d, yyyy h:mm tt") UTC
+                        </div>
+                    </div>
+                    @if (!notification.IsRead)
+                    {
+                        <form asp-action="MarkAsRead" asp-route-id="@notification.Id" method="post">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Mark as read</button>
+                        </form>
+                    }
+                </article>
+            }
+        </div>
+    }
+</section>

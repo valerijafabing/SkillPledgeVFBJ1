@@ -4,6 +4,8 @@ namespace SkillPledgeVFBJ1.ViewModels;
 
 public class DashboardViewModel
 {
+    public IReadOnlyList<DashboardWidgetPreferenceViewModel> WidgetPreferences { get; set; } = [];
+
     public DashboardEmployeeViewModel Employee { get; init; } = new();
 
     public IReadOnlyList<DashboardWorkLogViewModel> WorkLogs { get; init; } = [];
@@ -57,6 +59,12 @@ public class DashboardViewModel
     public string? ClockMessage { get; set; }
 
     public bool ClockMessageIsError { get; set; }
+
+    public bool IsWidgetVisible(string key) =>
+        WidgetPreferences.FirstOrDefault(widget => widget.Key == key)?.IsVisible ?? true;
+
+    public int GetWidgetOrder(string key) =>
+        WidgetPreferences.FirstOrDefault(widget => widget.Key == key)?.SortOrder ?? int.MaxValue;
 }
 
 public class DashboardEmployeeViewModel

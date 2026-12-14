@@ -294,6 +294,100 @@ public sealed class DashboardQueryService(
         };
     }
 
+    public async Task<YourYearViewModel?> GetEmployeeYearSummaryAsync(
+        int employeeId,
+        int year,
+        CancellationToken cancellationToken = default)
+    {
+        if (year is < 1 or > 9999)
+        {
+            throw new ArgumentOutOfRangeException(nameof(year));
+        }
+
+        var employee = await context.Employees
+            .AsNoTracking()
+            .Where(item => item.Id == employeeId)
+            .Select(item => new { item.Id, item.TotalVacationDays })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (employee is null)
+        {
+            return null;
+        }
+
+        var yearStart = new DateOnly(year, 1, 1);
+        var yearEnd = new DateOnly(year, 12, 31);
+        var workLogs = await context.WorkLogs
+            .AsNoTracking()
+            .Where(workLog =>
+                workLog.EmployeeId == employeeId &&
+                workLog.Date >= yearStart &&
+                workLog.Date <= yearEnd)
+            .OrderBy(workLog => workLog.Date)
+            .ThenBy(workLog => workLog.StartTime)
+            .Select(workLog => new WorkLog
+            {
+                Id = workLog.Id,
+                EmployeeId = workLog.EmployeeId,
+                Date = workLog.Date,
+                StartTime = workLog.StartTime,
+                EndTime = workLog.EndTime,
+                BreakDurationMinutes = workLog.BreakDurationMinutes
+            })
+            .ToListAsync(cancellationToken);
+        var approvedLeaveRows = await context.LeaveRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.EmployeeId == employeeId &&
+                request.Status == LeaveStatus.Approved &&
+                request.StartDate <= yearEnd &&
+                request.EndDate >= yearStart)
+            .Select(request => new
+            {
+                request.StartDate,
+                request.EndDate,
+                request.LeaveType.DeductsFromVacation
+            })
+            .ToListAsync(cancellationToken);
+
+        var annualLeaveEmployee = new Employee
+        {
+            TotalVacationDays = employee.TotalVacationDays,
+            WorkLogs = workLogs,
+            LeaveRequests = approvedLeaveRows
+                .Where(request => request.DeductsFromVacation)
+                .Select(request => new LeaveRequest
+                {
+                    StartDate = request.StartDate,
+                    EndDate = request.EndDate,
+                    Status = LeaveStatus.Approved,
+                    LeaveType = new LeaveType { DeductsFromVacation = true }
+                })
+                .ToList()
+        };
+        var totalHours = workLogs.Sum(workLog => workLog.CalculateDurationHours());
+        var recordedWorkdays = workLogs
+            .Select(workLog => workLog.Date)
+            .Distinct()
+            .Count();
+        var currentYear = timeProvider.GetLocalNow().Year;
+
+        return new YourYearViewModel
+        {
+            Year = year,
+            CurrentYear = currentYear,
+            AvailableYears = Enumerable
+                .Range(Math.Max(1, currentYear - 9), Math.Min(10, currentYear))
+                .Reverse()
+                .ToList(),
+            TotalWorkingHours = totalHours,
+            OvertimeHours = annualLeaveEmployee.CalculateTotalOvertimeHours(yearStart, yearEnd),
+            AnnualLeaveDaysUsed = annualLeaveEmployee.CalculateUsedVacationDays(year),
+            WorkLogCount = workLogs.Count,
+            ApprovedLeaveRequestCount = approvedLeaveRows.Count,
+            AverageHoursPerRecordedWorkday = recordedWorkdays == 0 ? 0 : totalHours / recordedWorkdays
+        };
+    }
+
     public async Task<ManagerDashboardViewModel?> GetManagerHomeAsync(
         int managerEmployeeId,
         int departmentId,

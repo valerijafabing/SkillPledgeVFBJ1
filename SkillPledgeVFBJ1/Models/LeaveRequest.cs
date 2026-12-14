@@ -44,17 +44,15 @@ public class LeaveRequest
             return 0;
         }
 
-        var workingDays = 0;
-        for (var date = start; ; date = date.AddDays(1))
+        var days = end.DayNumber - start.DayNumber + 1;
+        var workingDays = days / 7 * 5;
+        var remainingDays = days % 7;
+        for (var offset = 0; offset < remainingDays; offset++)
         {
-            if (date.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
+            var dayOfWeek = ((int)start.DayOfWeek + offset) % 7;
+            if (dayOfWeek is not 0 and not 6)
             {
                 workingDays++;
-            }
-
-            if (date == end)
-            {
-                break;
             }
         }
 

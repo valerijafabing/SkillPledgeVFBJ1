@@ -233,6 +233,24 @@ public class LeaveRequestsController(
         return View(model);
     }
 
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Preview([FromQuery] LeavePlannerPreviewInputViewModel input)
+    {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
+        var preview = await leaveRequestService.PreviewAsync(
+            profile.EmployeeId,
+            input.LeaveTypeId,
+            input.StartDate,
+            input.EndDate);
+        return Json(preview);
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(LeaveRequestFormViewModel model)

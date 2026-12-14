@@ -11,6 +11,13 @@ public interface ILeaveRequestService
         int page,
         CancellationToken cancellationToken = default);
 
+    Task<LeavePlannerPreviewViewModel> PreviewAsync(
+        int employeeId,
+        int? leaveTypeId,
+        DateOnly? startDate,
+        DateOnly? endDate,
+        CancellationToken cancellationToken = default);
+
     Task<LeaveRequestOperationResult> CreateAsync(
         int employeeId,
         int leaveTypeId,

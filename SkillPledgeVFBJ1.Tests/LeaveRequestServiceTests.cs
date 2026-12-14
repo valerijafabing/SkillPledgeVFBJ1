@@ -127,6 +127,103 @@ public class LeaveRequestServiceTests
             .Intersect(secondPage.Requests.Select(request => request.Id)));
     }
 
+    [Fact]
+    public async Task Leave_preview_reports_days_balances_and_department_conflicts_using_server_rules()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"LeavePlannerPreview_{Guid.NewGuid():N}")
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        context.Departments.Add(new Department
+        {
+            Id = 1,
+            Name = "Engineering",
+            Code = "ENG"
+        });
+        context.Employees.AddRange(
+            new Employee
+            {
+                Id = 1,
+                UserId = "employee",
+                FirstName = "Test",
+                LastName = "Employee",
+                OIB = "12345678901",
+                DepartmentId = 1,
+                TotalVacationDays = 20
+            },
+            new Employee
+            {
+                Id = 2,
+                UserId = "colleague",
+                FirstName = "Other",
+                LastName = "Employee",
+                OIB = "22345678901",
+                DepartmentId = 1
+            });
+        var annualLeave = new LeaveType
+        {
+            Id = 1,
+            Name = "Annual leave",
+            DeductsFromVacation = true
+        };
+        context.LeaveTypes.Add(annualLeave);
+        context.LeaveRequests.AddRange(
+            new LeaveRequest
+            {
+                EmployeeId = 1,
+                LeaveTypeId = 1,
+                StartDate = new DateOnly(2026, 2, 2),
+                EndDate = new DateOnly(2026, 2, 2),
+                WorkingDaysCount = 1,
+                Status = LeaveStatus.Approved
+            },
+            new LeaveRequest
+            {
+                EmployeeId = 2,
+                LeaveTypeId = 1,
+                StartDate = new DateOnly(2026, 3, 9),
+                EndDate = new DateOnly(2026, 3, 13),
+                WorkingDaysCount = 5,
+                Status = LeaveStatus.Pending
+            });
+        await context.SaveChangesAsync();
+        var service = new LeaveRequestService(
+            context,
+            new FixedTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            NullLogger<LeaveRequestService>.Instance);
+
+        var validPreview = await service.PreviewAsync(
+            1,
+            1,
+            new DateOnly(2026, 2, 9),
+            new DateOnly(2026, 2, 11));
+        var departmentConflict = await service.PreviewAsync(
+            1,
+            1,
+            new DateOnly(2026, 3, 9),
+            new DateOnly(2026, 3, 13));
+        var insufficientBalance = await service.PreviewAsync(
+            1,
+            1,
+            new DateOnly(2026, 4, 6),
+            new DateOnly(2026, 5, 1));
+        var weekendOnly = await service.PreviewAsync(
+            1,
+            1,
+            new DateOnly(2026, 4, 4),
+            new DateOnly(2026, 4, 5));
+
+        Assert.True(validPreview.IsValid);
+        Assert.Equal(3, validPreview.WorkingDays);
+        Assert.Equal(19, validPreview.CurrentAnnualLeaveBalance);
+        Assert.Equal(16, validPreview.EstimatedRemainingBalance);
+        Assert.True(departmentConflict.HasDepartmentConflict);
+        Assert.Contains(departmentConflict.ValidationMessages, message => message.Contains("department"));
+        Assert.Contains(insufficientBalance.ValidationMessages, message => message.Contains("Insufficient"));
+        Assert.Equal(0, weekendOnly.WorkingDays);
+        Assert.False(weekendOnly.IsValid);
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;

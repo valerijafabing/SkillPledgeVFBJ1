@@ -21,11 +21,17 @@
                     @Model.ManagerAvatarInitials
                 </span>
             </div>
+            <a asp-controller="DashboardPreferences" asp-action="Index" class="btn btn-outline-secondary">
+                Personalize
+            </a>
             <a asp-controller="Employees" asp-action="ExportPayrollCsv" class="btn btn-accent">Export payroll</a>
         </div>
     </header>
 
-    <section class="wp-stat-grid wp-manager-stat-grid mb-4" aria-label="Department summary">
+    <div class="wp-dashboard-widgets">
+    <section class="wp-stat-grid wp-manager-stat-grid mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("summary") ? string.Empty : "d-none")"
+             style="order:@Model.GetWidgetOrder("summary")"
+             aria-label="Department summary">
         <article class="card wp-stat-card">
             <div class="card-body">
                 <p class="wp-stat-label">Total employees</p>
@@ -56,7 +62,9 @@
         </article>
     </section>
 
-    <section class="wp-panel wp-command-approvals mb-4" aria-labelledby="pending-approvals">
+    <section class="wp-panel wp-command-approvals mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("pending-approvals") ? string.Empty : "d-none")"
+             style="order:@Model.GetWidgetOrder("pending-approvals")"
+             aria-labelledby="pending-approvals">
         <div class="wp-section-heading">
             <div>
                 <p class="wp-dashboard-kicker mb-1">Decisions</p>
@@ -144,7 +152,10 @@
         }
     </section>
 
-    <section class="wp-panel mb-4" id="department-overview" aria-labelledby="department-overview-heading">
+    <section class="wp-panel mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("department-overview") ? string.Empty : "d-none")"
+             style="order:@Model.GetWidgetOrder("department-overview")"
+             id="department-overview"
+             aria-labelledby="department-overview-heading">
         <div class="wp-section-heading">
             <div>
                 <p class="wp-dashboard-kicker mb-1">People &amp; coverage</p>
@@ -227,7 +238,8 @@
         }
     </section>
 
-    <div class="row g-4 mb-4">
+    <div class="row g-4 mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("team-coverage") ? string.Empty : "d-none")"
+         style="order:@Model.GetWidgetOrder("team-coverage")">
         <div class="col-xl-5">
             <section class="wp-panel h-100" aria-labelledby="upcoming-absences-heading">
                 <div class="wp-section-heading">
@@ -320,7 +332,9 @@
 
     @if (Model.RecentActivity.Count > 0)
     {
-        <section class="wp-panel mb-4" aria-labelledby="recent-activity-heading">
+        <section class="wp-panel mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("recent-activity") ? string.Empty : "d-none")"
+                 style="order:@Model.GetWidgetOrder("recent-activity")"
+                 aria-labelledby="recent-activity-heading">
             <div class="wp-section-heading">
                 <div>
                     <p class="wp-dashboard-kicker mb-1">Team pulse</p>
@@ -345,7 +359,9 @@
         </section>
     }
 
-    <nav class="wp-quick-actions mb-4" aria-label="Manager quick actions">
+    <nav class="wp-quick-actions mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("quick-actions") ? string.Empty : "d-none")"
+         style="order:@Model.GetWidgetOrder("quick-actions")"
+         aria-label="Manager quick actions">
         <a asp-controller="Employees" asp-action="Index" class="wp-quick-action">
             <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-people"></use></svg></span>
             <span><strong>Manage employees</strong><small>View your department team</small></span>
@@ -371,6 +387,7 @@
             <span><strong>Export payroll</strong><small>Download this month's data</small></span>
         </a>
     </nav>
+    </div>
 </div>
 
 @section Scripts {

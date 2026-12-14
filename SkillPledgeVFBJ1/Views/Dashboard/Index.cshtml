@@ -20,6 +20,9 @@
             <p class="text-muted mb-0">Here's your work overview.</p>
         </div>
         <div class="wp-employee-hero-meta">
+            <a asp-controller="DashboardPreferences" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                Personalize
+            </a>
             <time class="wp-employee-date" datetime="@Model.CurrentDate.ToString("yyyy-MM-dd")">
                 @Model.CurrentDate.ToString("dddd, MMMM d, yyyy")
             </time>
@@ -29,7 +32,10 @@
         </div>
     </header>
 
-    <section class="wp-stat-grid wp-employee-summary-grid mb-4" aria-label="Your work and leave summary">
+    <div class="wp-dashboard-widgets">
+    <section class="wp-stat-grid wp-employee-summary-grid mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("summary") ? string.Empty : "d-none")"
+             style="order:@Model.GetWidgetOrder("summary")"
+             aria-label="Your work and leave summary">
         <article class="card wp-stat-card wp-summary-leave-card">
             <div class="card-body">
                 <p class="wp-stat-label">Annual leave</p>
@@ -87,7 +93,8 @@
         </article>
     </section>
 
-    <section class="card wp-shift-card wp-dashboard-shift @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4"
+    <section class="card wp-shift-card wp-dashboard-shift wp-dashboard-widget @(Model.IsWidgetVisible("shift") ? string.Empty : "d-none") @(Model.ClockInStartedAt.HasValue ? "is-active" : string.Empty) mb-4"
+             style="order:@Model.GetWidgetOrder("shift")"
              aria-labelledby="shift-clock-heading">
         <div class="card-body">
             <div class="wp-shift-status">
@@ -140,7 +147,9 @@
         </div>
     </section>
 
-    <nav class="wp-quick-actions wp-employee-quick-actions mb-4" aria-label="Quick actions">
+    <nav class="wp-quick-actions wp-employee-quick-actions mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("quick-actions") ? string.Empty : "d-none")"
+         style="order:@Model.GetWidgetOrder("quick-actions")"
+         aria-label="Quick actions">
         <a asp-controller="LeaveRequests" asp-action="Create" class="wp-quick-action">
             <span class="wp-quick-action-icon" aria-hidden="true"><svg class="wp-nav-icon"><use href="#wp-icon-plus"></use></svg></span>
             <span><strong>Request leave</strong><small>Plan time away</small></span>
@@ -162,7 +171,8 @@
         </a>
     </nav>
 
-    <div class="row g-4 mb-4">
+    <div class="row g-4 mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("leave-planning") ? string.Empty : "d-none")"
+         style="order:@Model.GetWidgetOrder("leave-planning")">
         <div class="col-lg-5">
             <section class="wp-panel wp-leave-ring-panel h-100" aria-labelledby="leave-balance-heading">
                 <div class="wp-section-heading">
@@ -246,7 +256,9 @@
         </div>
     </div>
 
-    <section class="wp-panel mb-4" aria-labelledby="recent-activity-heading">
+    <section class="wp-panel mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("recent-activity") ? string.Empty : "d-none")"
+             style="order:@Model.GetWidgetOrder("recent-activity")"
+             aria-labelledby="recent-activity-heading">
         <div class="wp-section-heading">
             <div>
                 <p class="wp-dashboard-kicker mb-1">Your latest updates</p>
@@ -320,7 +332,9 @@
         }
     </section>
 
-    <section class="wp-panel wp-year-summary" aria-labelledby="year-summary-heading">
+    <section class="wp-panel wp-year-summary wp-dashboard-widget @(Model.IsWidgetVisible("year-summary") ? string.Empty : "d-none")"
+             style="order:@Model.GetWidgetOrder("year-summary")"
+             aria-labelledby="year-summary-heading">
         <div class="wp-section-heading">
             <div>
                 <p class="wp-dashboard-kicker mb-1">Year to date</p>
@@ -328,6 +342,7 @@
             </div>
             <span class="wp-balance-total">@Model.LeaveBalance.Year</span>
         </div>
+        <p class="text-muted">A personal year-to-date snapshot. Choose another calendar year in your full summary.</p>
         <div class="wp-year-summary-grid">
             <article>
                 <p class="wp-stat-label">Hours worked</p>
@@ -346,7 +361,9 @@
                 <p class="wp-stat-value">@Model.YearToDateWorkLogCount</p>
             </article>
         </div>
+        <a asp-controller="Dashboard" asp-action="YourYear" class="wp-section-link">Explore your year</a>
     </section>
+    </div>
 </div>
 
 @section Scripts {

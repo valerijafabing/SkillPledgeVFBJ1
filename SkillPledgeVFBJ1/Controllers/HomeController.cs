@@ -15,15 +15,18 @@ namespace SkillPledgeVFBJ1.Controllers
         private readonly ApplicationDbContext _context;
         private readonly UserManager<IdentityUser> _userManager;
         private readonly IDashboardQueryService _dashboardQueryService;
+        private readonly IDashboardPreferenceService _dashboardPreferenceService;
 
         public HomeController(
             ApplicationDbContext context,
             UserManager<IdentityUser> userManager,
-            IDashboardQueryService dashboardQueryService)
+            IDashboardQueryService dashboardQueryService,
+            IDashboardPreferenceService dashboardPreferenceService)
         {
             _context = context;
             _userManager = userManager;
             _dashboardQueryService = dashboardQueryService;
+            _dashboardPreferenceService = dashboardPreferenceService;
         }
 
         public async Task<IActionResult> Index()
@@ -47,6 +50,13 @@ namespace SkillPledgeVFBJ1.Controllers
                 var dashboard = await _dashboardQueryService.GetManagerHomeAsync(
                     manager.EmployeeId,
                     manager.DepartmentId);
+                if (dashboard is not null)
+                {
+                    dashboard.WidgetPreferences = (await _dashboardPreferenceService.GetPreferencesAsync(
+                        manager.UserId,
+                        isManager: true)).Widgets;
+                }
+
                 return dashboard is null ? NotFound() : View(dashboard);
             }
 

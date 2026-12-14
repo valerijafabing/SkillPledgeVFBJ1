@@ -1,0 +1,69 @@
+@model DashboardPreferencesViewModel
+@{
+    ViewData["Title"] = "Dashboard preferences";
+}
+
+<div class="wp-page-header">
+    <div>
+        <p class="wp-dashboard-kicker">Your workspace</p>
+        <h1>Dashboard preferences</h1>
+        <p class="text-muted mb-0">Choose which dashboard sections appear and their order.</p>
+    </div>
+</div>
+
+<section class="wp-form-panel" aria-label="Dashboard widget preferences">
+    <form asp-action="Save" method="post">
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Widget</th>
+                        <th scope="col">Visible</th>
+                        <th scope="col">Order</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var index = 0; index < Model.Widgets.Count; index++)
+                    {
+                        var widget = Model.Widgets[index];
+                        <tr>
+                            <th scope="row">
+                                @widget.Label
+                                <input type="hidden" name="Widgets[@index].Key" value="@widget.Key" />
+                            </th>
+                            <td>
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       name="Widgets[@index].IsVisible"
+                                       value="true"
+                                       checked="@widget.IsVisible"
+                                       aria-label="Show @widget.Label" />
+                                <input type="hidden" name="Widgets[@index].IsVisible" value="false" />
+                            </td>
+                            <td>
+                                <label class="visually-hidden" for="widget-order-@index">Order for @widget.Label</label>
+                                <select class="form-select" id="widget-order-@index" name="Widgets[@index].SortOrder">
+                                    @for (var order = 0; order < Model.Widgets.Count; order++)
+                                    {
+                                        if (widget.SortOrder == order)
+                                        {
+                                            <option value="@order" selected>@(order + 1)</option>
+                                        }
+                                        else
+                                        {
+                                            <option value="@order">@(order + 1)</option>
+                                        }
+                                    }
+                                </select>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" class="btn btn-accent">Save preferences</button>
+    </form>
+    <form asp-action="Reset" method="post" class="mt-3">
+        <button type="submit" class="btn btn-outline-secondary">Reset to defaults</button>
+    </form>
+</section>

@@ -467,6 +467,7 @@ p {
 }
 
 .wp-notification-indicator {
+  position: relative;
   display: inline-grid;
   flex: 0 0 2.4rem;
   width: 2.4rem;
@@ -476,6 +477,44 @@ p {
   border-radius: 50%;
   color: var(--wp-navy);
   background: var(--wp-paper);
+  text-decoration: none;
+}
+
+.wp-notification-count {
+  position: absolute;
+  top: -.25rem;
+  right: -.25rem;
+  display: grid;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 .2rem;
+  place-items: center;
+  border-radius: 999px;
+  color: #fff;
+  background: #b42318;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wp-dashboard-widgets {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.wp-dashboard-widget {
+  width: 100%;
+}
+
+.wp-notification-unread {
+  border-left: .25rem solid var(--wp-accent);
+  background: rgba(242, 166, 90, .08);
+}
+
+.wp-year-summary-detail {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
 }
 
 .wp-logout-form {

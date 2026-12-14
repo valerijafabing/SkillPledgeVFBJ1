@@ -251,6 +251,101 @@ public class DashboardQueryServiceTests
         Assert.False(model.HasPreviousWeekComparison);
     }
 
+    [Fact]
+    public async Task Employee_year_summary_uses_only_selected_year_and_employee_records()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"EmployeeYearSummary_{Guid.NewGuid():N}")
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        var department = new Department { Id = 1, Name = "Engineering", Code = "ENG" };
+        var employee = CreateEmployee("employee-1", "Test", "Employee", department.Id);
+        var otherEmployee = CreateEmployee("employee-2", "Other", "Employee", department.Id);
+        context.Departments.Add(department);
+        context.Users.AddRange(CreateUser("employee-1"), CreateUser("employee-2"));
+        context.Employees.AddRange(employee, otherEmployee);
+        var annualLeave = new LeaveType
+        {
+            Id = 1,
+            Name = "Annual leave",
+            DeductsFromVacation = true
+        };
+        var unpaidLeave = new LeaveType
+        {
+            Id = 2,
+            Name = "Unpaid leave",
+            DeductsFromVacation = false
+        };
+        context.LeaveTypes.AddRange(annualLeave, unpaidLeave);
+        context.WorkLogs.AddRange(
+            new WorkLog
+            {
+                EmployeeId = employee.Id,
+                Date = new DateOnly(2025, 3, 3),
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(12, 0)
+            },
+            new WorkLog
+            {
+                EmployeeId = employee.Id,
+                Date = new DateOnly(2025, 3, 3),
+                StartTime = new TimeOnly(13, 0),
+                EndTime = new TimeOnly(18, 0)
+            },
+            new WorkLog
+            {
+                EmployeeId = employee.Id,
+                Date = new DateOnly(2025, 3, 4),
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(14, 0)
+            },
+            CreateWorkLog(employee.Id, new DateOnly(2026, 1, 5), new TimeOnly(8, 0), new TimeOnly(18, 0)),
+            CreateWorkLog(otherEmployee.Id, new DateOnly(2025, 3, 3), new TimeOnly(8, 0), new TimeOnly(18, 0)));
+        context.LeaveRequests.AddRange(
+            new LeaveRequest
+            {
+                EmployeeId = employee.Id,
+                LeaveTypeId = annualLeave.Id,
+                StartDate = new DateOnly(2024, 12, 31),
+                EndDate = new DateOnly(2025, 1, 2),
+                WorkingDaysCount = 3,
+                Status = LeaveStatus.Approved
+            },
+            new LeaveRequest
+            {
+                EmployeeId = employee.Id,
+                LeaveTypeId = unpaidLeave.Id,
+                StartDate = new DateOnly(2025, 6, 2),
+                EndDate = new DateOnly(2025, 6, 2),
+                WorkingDaysCount = 1,
+                Status = LeaveStatus.Approved
+            },
+            new LeaveRequest
+            {
+                EmployeeId = otherEmployee.Id,
+                LeaveTypeId = annualLeave.Id,
+                StartDate = new DateOnly(2025, 4, 7),
+                EndDate = new DateOnly(2025, 4, 7),
+                WorkingDaysCount = 1,
+                Status = LeaveStatus.Approved
+            });
+        await context.SaveChangesAsync();
+
+        var service = new DashboardQueryService(
+            context,
+            new FixedTimeProvider(new DateTimeOffset(2026, 1, 8, 12, 0, 0, TimeSpan.Zero)));
+        var model = await service.GetEmployeeYearSummaryAsync(employee.Id, 2025);
+
+        Assert.NotNull(model);
+        Assert.Equal(2025, model.Year);
+        Assert.Equal(15, model.TotalWorkingHours);
+        Assert.Equal(1, model.OvertimeHours);
+        Assert.Equal(2, model.AnnualLeaveDaysUsed);
+        Assert.Equal(3, model.WorkLogCount);
+        Assert.Equal(2, model.ApprovedLeaveRequestCount);
+        Assert.Equal(7.5, model.AverageHoursPerRecordedWorkday);
+    }
+
     private static Employee CreateEmployee(
         string userId,
         string firstName,
