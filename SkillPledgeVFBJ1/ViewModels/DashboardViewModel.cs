@@ -16,9 +16,13 @@ public class DashboardViewModel
 
     public IReadOnlyList<DashboardLeaveRequestViewModel> UpcomingApprovedLeave { get; init; } = [];
 
+    public IReadOnlyList<DashboardActivityViewModel> RecentActivity { get; init; } = [];
+
     public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
 
     public int RemainingVacationDays => LeaveBalance.RemainingDays;
+
+    public DateOnly CurrentDate { get; init; }
 
     public double TotalWorkedHours { get; init; }
 
@@ -26,9 +30,21 @@ public class DashboardViewModel
 
     public double WeeklyWorkedHours { get; init; }
 
+    public double PreviousWeekWorkedHours { get; init; }
+
+    public double WeeklyHoursDifference { get; init; }
+
+    public bool HasPreviousWeekComparison { get; init; }
+
     public double MonthlyWorkedHours { get; init; }
 
+    public int MonthlyWorkdaysCount { get; init; }
+
+    public double YearToDateWorkedHours { get; init; }
+
     public double YearToDateOvertimeHours { get; init; }
+
+    public int YearToDateWorkLogCount { get; init; }
 
     public int PendingLeaveDays { get; init; }
 
@@ -52,6 +68,17 @@ public class DashboardEmployeeViewModel
     public string LastName { get; init; } = string.Empty;
 
     public string DepartmentName { get; init; } = string.Empty;
+
+    public string AvatarInitials { get; init; } = string.Empty;
+}
+
+public class DashboardActivityViewModel
+{
+    public DateTimeOffset ActivityAt { get; init; }
+
+    public DashboardWorkLogViewModel? WorkLog { get; init; }
+
+    public DashboardLeaveRequestViewModel? LeaveRequest { get; init; }
 }
 
 public class DashboardWorkLogViewModel
@@ -90,6 +117,12 @@ public class DashboardLeaveRequestViewModel
     public string? RejectionReason { get; init; }
 
     public bool HasDepartmentOverlap { get; init; }
+
+    public DateTime CreatedAtUtc { get; init; }
+
+    public int DaysUntilStart { get; init; }
+
+    public bool IsCurrentlyActive { get; init; }
 }
 
 public class DashboardLeaveBalanceViewModel

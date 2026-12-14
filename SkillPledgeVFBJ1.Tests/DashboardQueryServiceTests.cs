@@ -78,6 +78,99 @@ public class DashboardQueryServiceTests
         Assert.Null(await service.GetManagerHomeAsync(employeeOutsideDepartment.Id, department.Id));
     }
 
+    [Fact]
+    public async Task Employee_dashboard_uses_period_scoped_hours_and_only_compares_complete_previous_weeks()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"DashboardPeriods_{Guid.NewGuid():N}")
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        var department = new Department { Id = 1, Name = "Engineering", Code = "ENG" };
+        var employee = CreateEmployee("employee-1", "Test", "Employee", department.Id);
+        var otherEmployee = CreateEmployee("employee-2", "Other", "Employee", department.Id);
+        context.Departments.Add(department);
+        context.Users.AddRange(CreateUser("employee-1"), CreateUser("employee-2"));
+        context.Employees.AddRange(employee, otherEmployee);
+
+        var previousWeekdays = Enumerable.Range(9, 5)
+            .Select(day => new DateOnly(2026, 3, day))
+            .ToList();
+        context.WorkLogs.AddRange(previousWeekdays.Select(date =>
+            CreateWorkLog(employee.Id, date, new TimeOnly(8, 0), new TimeOnly(16, 0))));
+        context.WorkLogs.AddRange(
+            CreateWorkLog(employee.Id, new DateOnly(2026, 3, 16), new TimeOnly(8, 0), new TimeOnly(13, 0)),
+            CreateWorkLog(employee.Id, new DateOnly(2026, 3, 17), new TimeOnly(8, 0), new TimeOnly(16, 0)),
+            CreateWorkLog(employee.Id, new DateOnly(2025, 12, 31), new TimeOnly(8, 0), new TimeOnly(18, 0)),
+            CreateWorkLog(otherEmployee.Id, new DateOnly(2026, 3, 16), new TimeOnly(8, 0), new TimeOnly(18, 0)));
+        var leaveType = new LeaveType { Id = 1, Name = "Annual leave", DeductsFromVacation = true };
+        context.LeaveTypes.Add(leaveType);
+        var pendingLeave = CreateLeave(
+            employee.Id,
+            leaveType.Id,
+            new DateOnly(2026, 3, 18),
+            LeaveStatus.Pending);
+        pendingLeave.EndDate = new DateOnly(2026, 3, 19);
+        pendingLeave.WorkingDaysCount = 2;
+        context.LeaveRequests.AddRange(
+            CreateLeave(employee.Id, leaveType.Id, new DateOnly(2026, 3, 25), LeaveStatus.Approved),
+            pendingLeave);
+        await context.SaveChangesAsync();
+
+        var service = new DashboardQueryService(
+            context,
+            new FixedTimeProvider(new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero)));
+        var model = await service.GetEmployeeDashboardAsync(employee.Id);
+
+        Assert.NotNull(model);
+        Assert.True(model.HasPreviousWeekComparison);
+        Assert.Equal(40, model.PreviousWeekWorkedHours);
+        Assert.Equal(5, model.WeeklyWorkedHours);
+        Assert.Equal(-35, model.WeeklyHoursDifference);
+        Assert.Equal(45, model.MonthlyWorkedHours);
+        Assert.Equal(6, model.MonthlyWorkdaysCount);
+        Assert.Equal(45, model.YearToDateWorkedHours);
+        Assert.Equal(0, model.YearToDateOvertimeHours);
+        Assert.Equal(6, model.YearToDateWorkLogCount);
+        Assert.Equal(1, model.LeaveBalance.UsedDays);
+        Assert.Equal(19, model.LeaveBalance.RemainingDays);
+        Assert.Equal(2, model.PendingLeaveDays);
+        var upcomingLeave = Assert.Single(model.UpcomingApprovedLeave);
+        Assert.Equal(9, upcomingLeave.DaysUntilStart);
+        Assert.False(upcomingLeave.IsCurrentlyActive);
+        Assert.DoesNotContain(model.WorkLogs, workLog => workLog.Date == new DateOnly(2025, 12, 31));
+        Assert.DoesNotContain(model.WorkLogs, workLog => workLog.Date == new DateOnly(2026, 3, 17));
+        Assert.DoesNotContain(model.RecentWorkLogs, workLog => workLog.Date == new DateOnly(2026, 3, 17));
+    }
+
+    [Fact]
+    public async Task Employee_dashboard_hides_previous_week_comparison_when_a_weekday_is_unrecorded()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"DashboardIncompleteWeek_{Guid.NewGuid():N}")
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        var department = new Department { Id = 1, Name = "Engineering", Code = "ENG" };
+        var employee = CreateEmployee("employee-1", "Test", "Employee", department.Id);
+        context.Departments.Add(department);
+        context.Users.Add(CreateUser("employee-1"));
+        context.Employees.Add(employee);
+        context.WorkLogs.AddRange(Enumerable.Range(9, 4).Select(day =>
+            CreateWorkLog(
+                employee.Id,
+                new DateOnly(2026, 3, day),
+                new TimeOnly(8, 0),
+                new TimeOnly(16, 0))));
+        await context.SaveChangesAsync();
+
+        var service = new DashboardQueryService(
+            context,
+            new FixedTimeProvider(new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero)));
+        var model = await service.GetEmployeeDashboardAsync(employee.Id);
+
+        Assert.NotNull(model);
+        Assert.False(model.HasPreviousWeekComparison);
+    }
+
     private static Employee CreateEmployee(
         string userId,
         string firstName,
@@ -105,10 +198,17 @@ public class DashboardQueryServiceTests
         int employeeId,
         TimeOnly start,
         TimeOnly end) =>
+        CreateWorkLog(employeeId, new DateOnly(2026, 1, 8), start, end);
+
+    private static WorkLog CreateWorkLog(
+        int employeeId,
+        DateOnly date,
+        TimeOnly start,
+        TimeOnly end) =>
         new()
         {
             EmployeeId = employeeId,
-            Date = new DateOnly(2026, 1, 8),
+            Date = date,
             StartTime = start,
             EndTime = end
         };
