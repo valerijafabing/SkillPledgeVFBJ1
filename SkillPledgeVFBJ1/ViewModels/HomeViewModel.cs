@@ -8,13 +8,19 @@ public class ManagerDashboardViewModel
 
     public string ManagerFirstName { get; init; } = string.Empty;
 
+    public string ManagerAvatarInitials { get; init; } = string.Empty;
+
     public string DepartmentName { get; init; } = string.Empty;
+
+    public DateOnly CurrentDate { get; init; }
 
     public int EmployeeCount { get; init; }
 
     public int PendingLeaveCount { get; init; }
 
     public int EmployeesOnLeaveCount { get; init; }
+
+    public int AvailableTodayCount { get; init; }
 
     public int UpcomingAbsenceCount { get; init; }
 
@@ -41,6 +47,14 @@ public class ManagerDashboardViewModel
     public IReadOnlyList<string> LeaveTypeChartLabels { get; init; } = [];
 
     public IReadOnlyList<int> LeaveRequestCountsByType { get; init; } = [];
+
+    public bool HasMonthlyOvertimeTrend { get; init; }
+
+    public IReadOnlyList<string> MonthlyOvertimeTrendLabels { get; init; } = [];
+
+    public IReadOnlyList<double> MonthlyOvertimeTrendHours { get; init; } = [];
+
+    public IReadOnlyList<ManagerRecentActivityViewModel> RecentActivity { get; init; } = [];
 }
 
 public class PendingLeaveApprovalViewModel
@@ -70,6 +84,8 @@ public class HomeEmployeeViewModel
 
     public string LastName { get; init; } = string.Empty;
 
+    public string AvatarInitials { get; init; } = string.Empty;
+
     public DashboardLeaveBalanceViewModel LeaveBalance { get; init; } = new();
 }
 
@@ -78,6 +94,8 @@ public class ApprovedAbsenceViewModel
     public int EmployeeId { get; init; }
 
     public string EmployeeName { get; init; } = string.Empty;
+
+    public string DepartmentName { get; init; } = string.Empty;
 
     public string LeaveTypeName { get; init; } = string.Empty;
 
@@ -88,6 +106,17 @@ public class ApprovedAbsenceViewModel
     public int WorkingDaysCount { get; init; }
 
     public LeaveStatus Status { get; init; }
+}
+
+public class ManagerRecentActivityViewModel
+{
+    public string Title { get; init; } = string.Empty;
+
+    public string EmployeeName { get; init; } = string.Empty;
+
+    public string Detail { get; init; } = string.Empty;
+
+    public DateTimeOffset ActivityAt { get; init; }
 }
 
 public class DepartmentEmployeeSummaryViewModel
