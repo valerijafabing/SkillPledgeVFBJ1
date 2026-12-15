@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.Services;
 
@@ -31,11 +32,13 @@ builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 
 builder.Services.AddDefaultIdentity<IdentityUser>(options =>
     {
-        options.SignIn.RequireConfirmedAccount = false;
+        options.SignIn.RequireConfirmedAccount = true;
         options.User.RequireUniqueEmail = true;
     })
     .AddRoles<IdentityRole>()
-    .AddEntityFrameworkStores<ApplicationDbContext>();
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddUserValidator<AllowedAccountEmailUserValidator>();
+builder.Services.AddScoped<IUserConfirmation<IdentityUser>, AllowlistedAccountConfirmation>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();

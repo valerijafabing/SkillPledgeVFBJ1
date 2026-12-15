@@ -48,7 +48,7 @@ public class SqlServerWorkflowRegressionTests
     }
 
     [Fact]
-    public async Task Development_accounts_get_hashed_passwords_and_stable_demo_profiles_without_resetting_existing_users()
+    public async Task Development_accounts_use_requested_names_and_reset_configured_passwords()
     {
         var connectionString = GetTestConnectionString();
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -78,7 +78,9 @@ public class SqlServerWorkflowRegressionTests
             services.AddDefaultIdentity<IdentityUser>(identityOptions =>
                 identityOptions.SignIn.RequireConfirmedAccount = true)
                 .AddRoles<IdentityRole>()
-                .AddEntityFrameworkStores<ApplicationDbContext>();
+                .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddUserValidator<AllowedAccountEmailUserValidator>();
+            services.AddScoped<IUserConfirmation<IdentityUser>, AllowlistedAccountConfirmation>();
             using var provider = services.BuildServiceProvider();
 
             await using (var setupScope = provider.CreateAsyncScope())
@@ -108,7 +110,7 @@ public class SqlServerWorkflowRegressionTests
                 .GetRequiredService<UserManager<IdentityUser>>();
             var context = scope.ServiceProvider
                 .GetRequiredService<ApplicationDbContext>();
-            var manager = await userManager.FindByEmailAsync("manager@workplus.local");
+            var manager = await userManager.FindByEmailAsync("manager@workpulse.local");
             var employee = await userManager.FindByEmailAsync("employee@workpulse.local");
 
             Assert.NotNull(manager);
@@ -117,7 +119,7 @@ public class SqlServerWorkflowRegressionTests
             Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
             Assert.True(await userManager.IsInRoleAsync(manager, "Manager"));
             Assert.True(await userManager.IsInRoleAsync(employee, "Employee"));
-            Assert.False(employee.EmailConfirmed);
+            Assert.True(employee.EmailConfirmed);
 
             var managerDashboardController = new HomeController(
                 context,
@@ -171,6 +173,14 @@ public class SqlServerWorkflowRegressionTests
             Assert.Equal(2, profiles.Count);
             Assert.All(profiles, profile => Assert.Equal("WorkPulse Demo", profile.Department.Name));
             Assert.All(profiles, profile => Assert.True(OibValidator.IsValidOib(profile.OIB)));
+            Assert.Equal(
+                ("Janja", "Katic"),
+                (profiles.Single(profile => profile.UserId == manager.Id).FirstName,
+                    profiles.Single(profile => profile.UserId == manager.Id).LastName));
+            Assert.Equal(
+                ("Eugen", "Kovac"),
+                (profiles.Single(profile => profile.UserId == employee.Id).FirstName,
+                    profiles.Single(profile => profile.UserId == employee.Id).LastName));
             var managerProfile = await context.Employees
                 .SingleAsync(profile => profile.UserId == manager.Id);
             Assert.True(await context.Employees
@@ -180,11 +190,13 @@ public class SqlServerWorkflowRegressionTests
 
             configuration["DemoAccounts:ManagerPassword"] = "ChangedTestPass8!";
             await DbSeeder.SeedDevelopmentAccountsAsync(provider);
+            await context.Entry(manager).ReloadAsync();
+            await context.Entry(managerProfile).ReloadAsync();
 
-            Assert.True(await userManager.CheckPasswordAsync(manager, managerPassword));
-            Assert.False(await userManager.CheckPasswordAsync(manager, "ChangedTestPass8!"));
+            Assert.False(await userManager.CheckPasswordAsync(manager, managerPassword));
+            Assert.True(await userManager.CheckPasswordAsync(manager, "ChangedTestPass8!"));
             Assert.Equal(
-                "Retained",
+                "Janja",
                 await context.Employees
                     .Where(profile => profile.UserId == manager.Id)
                     .Select(profile => profile.FirstName)
@@ -198,9 +210,95 @@ public class SqlServerWorkflowRegressionTests
     }
 
     [Fact]
-    public async Task Development_seeder_adds_Luka_and_keeps_manager_directory_in_sync()
+    public async Task Fresh_development_seed_creates_only_the_two_requested_profiles()
     {
         var connectionString = GetTestConnectionString();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
+        const string managerPassword = "ManagerTestPass9!";
+        const string employeePassword = "EmployeeTestPass9!";
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DemoAccounts:ManagerPassword"] = managerPassword,
+                ["DemoAccounts:EmployeePassword"] = employeePassword
+            })
+            .Build();
+
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddDbContext<ApplicationDbContext>(dbOptions =>
+                dbOptions.UseSqlServer(connectionString));
+            services.AddDefaultIdentity<IdentityUser>(identityOptions =>
+                {
+                    identityOptions.SignIn.RequireConfirmedAccount = true;
+                    identityOptions.User.RequireUniqueEmail = true;
+                })
+                .AddRoles<IdentityRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddUserValidator<AllowedAccountEmailUserValidator>();
+            services.AddScoped<IUserConfirmation<IdentityUser>, AllowlistedAccountConfirmation>();
+            using var provider = services.BuildServiceProvider();
+
+            await DbSeeder.SeedAsync(provider);
+
+            await using var verifyScope = provider.CreateAsyncScope();
+            var context = verifyScope.ServiceProvider
+                .GetRequiredService<ApplicationDbContext>();
+            var userManager = verifyScope.ServiceProvider
+                .GetRequiredService<UserManager<IdentityUser>>();
+            var users = await context.Users
+                .AsNoTracking()
+                .OrderBy(user => user.Email)
+                .ToListAsync();
+            var profiles = await context.Employees
+                .AsNoTracking()
+                .Include(profile => profile.User)
+                .ToListAsync();
+
+            Assert.Equal(
+                new[] { DemoAccountEmailPolicy.EmployeeEmail, DemoAccountEmailPolicy.ManagerEmail }
+                    .OrderBy(email => email, StringComparer.Ordinal),
+                users.Select(user => user.Email).OrderBy(email => email, StringComparer.Ordinal));
+            Assert.Equal(2, profiles.Count);
+            Assert.Contains(profiles, profile =>
+                profile.User.Email == DemoAccountEmailPolicy.ManagerEmail &&
+                profile.FirstName == "Janja" &&
+                profile.LastName == "Katic");
+            Assert.Contains(profiles, profile =>
+                profile.User.Email == DemoAccountEmailPolicy.EmployeeEmail &&
+                profile.FirstName == "Eugen" &&
+                profile.LastName == "Kovac");
+            Assert.Empty(await context.WorkLogs.ToListAsync());
+            Assert.Empty(await context.LeaveRequests.ToListAsync());
+
+            var manager = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.ManagerEmail);
+            var employee = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.EmployeeEmail);
+            Assert.NotNull(manager);
+            Assert.NotNull(employee);
+            Assert.True(await userManager.CheckPasswordAsync(manager, managerPassword));
+            Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
+            Assert.True(DemoAccountEmailPolicy.CanSignIn(manager));
+            Assert.True(DemoAccountEmailPolicy.CanSignIn(employee));
+        }
+        finally
+        {
+            await using var cleanupContext = new ApplicationDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Development_seeder_removes_legacy_demo_data_and_preserves_unrelated_users()
+    {
+        var connectionString = GetTestConnectionString();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -211,9 +309,8 @@ public class SqlServerWorkflowRegressionTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddSingleton(TimeProvider.System);
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlServer(connectionString));
+        services.AddDbContext<ApplicationDbContext>(dbOptions =>
+            dbOptions.UseSqlServer(connectionString));
         services.AddDefaultIdentity<IdentityUser>()
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>();
@@ -221,101 +318,338 @@ public class SqlServerWorkflowRegressionTests
 
         try
         {
-            int engineeringDepartmentId;
             string managerId;
+            string employeeId;
+            string unrelatedUserId;
+            string dev1Id;
+            string dev2Id;
+            string[] legacyEmails =
+            [
+                "maja.kovac@workpulse.test",
+                "luka.babic@workpulse.test",
+                "ana.horvat@workpulse.test",
+                "ivan.maric@workpulse.test",
+                "petra.novak@workpulse.test"
+            ];
             await using (var setupScope = provider.CreateAsyncScope())
             {
                 var context = setupScope.ServiceProvider
                     .GetRequiredService<ApplicationDbContext>();
                 await context.Database.EnsureCreatedAsync();
-                var engineering = new Department
+                var department = new Department
                 {
                     Name = "Software Engineering",
                     Code = "ENG"
                 };
-                var demo = new Department { Name = "WorkPulse Demo", Code = "DEMO" };
-                context.Departments.AddRange(engineering, demo);
+                context.Departments.Add(department);
+                var annualLeave = new LeaveType
+                {
+                    Name = "Paid Annual Vacation",
+                    DeductsFromVacation = true,
+                    RequiresApproval = true
+                };
+                context.LeaveTypes.Add(annualLeave);
                 await context.SaveChangesAsync();
-                engineeringDepartmentId = engineering.Id;
 
-                var userManager = setupScope.ServiceProvider
+                var setupUserManager = setupScope.ServiceProvider
                     .GetRequiredService<UserManager<IdentityUser>>();
-                var roleManager = setupScope.ServiceProvider
-                    .GetRequiredService<RoleManager<IdentityRole>>();
-                await roleManager.CreateAsync(new IdentityRole("Manager"));
-                await roleManager.CreateAsync(new IdentityRole("Employee"));
+                var legacyUsers = new List<IdentityUser>();
+                foreach (var email in legacyEmails)
+                {
+                    var user = new IdentityUser
+                    {
+                        UserName = email,
+                        Email = email,
+                        EmailConfirmed = false
+                    };
+                    Assert.True((await setupUserManager.CreateAsync(user)).Succeeded);
+                    legacyUsers.Add(user);
+                }
 
-                var manager = new IdentityUser
+                var dev1User = new IdentityUser { UserName = "dev1" };
+                var dev2User = new IdentityUser { UserName = "dev2" };
+                Assert.True((await setupUserManager.CreateAsync(dev1User)).Succeeded);
+                Assert.True((await setupUserManager.CreateAsync(dev2User)).Succeeded);
+                dev1Id = dev1User.Id;
+                dev2Id = dev2User.Id;
+
+                var managerAlias = new IdentityUser
                 {
                     UserName = "manager@workplus.local",
                     Email = "manager@workplus.local",
                     EmailConfirmed = true
                 };
-                Assert.True((await userManager.CreateAsync(manager)).Succeeded);
-                Assert.True((await userManager.AddToRoleAsync(manager, "Manager")).Succeeded);
-                managerId = manager.Id;
+                var employeeAlias = new IdentityUser
+                {
+                    UserName = "employee@workplus.local",
+                    Email = "employee@workplus.local",
+                    EmailConfirmed = true
+                };
+                var unrelatedUser = new IdentityUser
+                {
+                    UserName = "unrelated@example.test",
+                    Email = "unrelated@example.test",
+                    EmailConfirmed = true
+                };
+                Assert.True((await setupUserManager.CreateAsync(managerAlias)).Succeeded);
+                Assert.True((await setupUserManager.CreateAsync(employeeAlias)).Succeeded);
+                Assert.True((await setupUserManager.CreateAsync(unrelatedUser)).Succeeded);
+                managerId = managerAlias.Id;
+                employeeId = employeeAlias.Id;
+                unrelatedUserId = unrelatedUser.Id;
 
-                context.Employees.Add(
-                    CreateEmployee(manager.Id, "Demo", "Manager", "48392017460", demo.Id));
+                var legacyNames = new[]
+                {
+                    ("Maja", "Kovač", "48392017460"),
+                    ("Luka", "Babić", "72613590826"),
+                    ("Ana", "Horvat", "51938264079"),
+                    ("Ivan", "Marić", "83017462954"),
+                    ("Petra", "Novak", "29465018376")
+                };
+                for (var index = 0; index < legacyUsers.Count; index++)
+                {
+                    context.Employees.Add(CreateEmployee(
+                        legacyUsers[index].Id,
+                        legacyNames[index].Item1,
+                        legacyNames[index].Item2,
+                        legacyNames[index].Item3,
+                        department.Id));
+                }
+
+                var managerProfile = CreateEmployee(
+                    managerAlias.Id,
+                    "Old",
+                    "Manager",
+                    "46280173954",
+                    department.Id);
+                var employeeProfile = CreateEmployee(
+                    employeeAlias.Id,
+                    "Old",
+                    "Employee",
+                    "15082736495",
+                    department.Id);
+                var unrelatedProfile = CreateEmployee(
+                    unrelatedUser.Id,
+                    "Unrelated",
+                    "Person",
+                    "68412039572",
+                    department.Id);
+                var dev1Profile = CreateEmployee(
+                    dev1User.Id,
+                    "Dev",
+                    "One",
+                    "00000000001",
+                    department.Id);
+                var dev2Profile = CreateEmployee(
+                    dev2User.Id,
+                    "Dev",
+                    "Two",
+                    "00000000002",
+                    department.Id);
+                context.Employees.AddRange(
+                    managerProfile,
+                    employeeProfile,
+                    unrelatedProfile,
+                    dev1Profile,
+                    dev2Profile);
+                await context.SaveChangesAsync();
+
+                context.WorkLogs.AddRange(
+                    new WorkLog
+                    {
+                        EmployeeId = managerProfile.Id,
+                        Date = new DateOnly(2026, 12, 1),
+                        StartTime = new TimeOnly(8, 0),
+                        EndTime = new TimeOnly(16, 0),
+                        Note = "Retained manager work"
+                    },
+                    new WorkLog
+                    {
+                        EmployeeId = unrelatedProfile.Id,
+                        Date = new DateOnly(2026, 12, 2),
+                        StartTime = new TimeOnly(8, 0),
+                        EndTime = new TimeOnly(16, 0),
+                        Note = "Retained unrelated work"
+                    },
+                    new WorkLog
+                    {
+                        EmployeeId = dev1Profile.Id,
+                        Date = new DateOnly(2026, 12, 3),
+                        StartTime = new TimeOnly(8, 0),
+                        EndTime = new TimeOnly(16, 0),
+                        Note = "Deleted dev1 work"
+                    },
+                    new WorkLog
+                    {
+                        EmployeeId = dev2Profile.Id,
+                        Date = new DateOnly(2026, 12, 4),
+                        StartTime = new TimeOnly(8, 0),
+                        EndTime = new TimeOnly(16, 0),
+                        Note = "Deleted dev2 work"
+                    });
+                var legacyLeave = new LeaveRequest
+                {
+                    EmployeeId = context.Employees.Single(
+                        profile => profile.UserId == legacyUsers[1].Id).Id,
+                    LeaveTypeId = annualLeave.Id,
+                    StartDate = new DateOnly(2027, 3, 1),
+                    EndDate = new DateOnly(2027, 3, 1),
+                    WorkingDaysCount = 1,
+                    Status = LeaveStatus.Pending
+                };
+                var unrelatedLeave = new LeaveRequest
+                {
+                    EmployeeId = unrelatedProfile.Id,
+                    LeaveTypeId = annualLeave.Id,
+                    StartDate = new DateOnly(2027, 4, 1),
+                    EndDate = new DateOnly(2027, 4, 1),
+                    WorkingDaysCount = 1,
+                    Status = LeaveStatus.Pending
+                };
+                var dev1Leave = new LeaveRequest
+                {
+                    EmployeeId = dev1Profile.Id,
+                    LeaveTypeId = annualLeave.Id,
+                    StartDate = new DateOnly(2027, 5, 1),
+                    EndDate = new DateOnly(2027, 5, 1),
+                    WorkingDaysCount = 1,
+                    Status = LeaveStatus.Pending
+                };
+                var dev2Leave = new LeaveRequest
+                {
+                    EmployeeId = dev2Profile.Id,
+                    LeaveTypeId = annualLeave.Id,
+                    StartDate = new DateOnly(2027, 6, 1),
+                    EndDate = new DateOnly(2027, 6, 1),
+                    WorkingDaysCount = 1,
+                    Status = LeaveStatus.Pending
+                };
+                context.LeaveRequests.AddRange(legacyLeave, unrelatedLeave, dev1Leave, dev2Leave);
+                await context.SaveChangesAsync();
+                context.Notifications.AddRange(
+                    new Notification
+                    {
+                        RecipientUserId = legacyUsers[1].Id,
+                        NotificationType = NotificationType.NewLeaveRequest,
+                        Message = "Legacy notification",
+                        RelatedEntityRef = $"leave-request:{legacyLeave.Id}",
+                        CreatedAtUtc = DateTime.UtcNow
+                    },
+                    new Notification
+                    {
+                        RecipientUserId = unrelatedUser.Id,
+                        NotificationType = NotificationType.NewLeaveRequest,
+                        Message = "Notification for deleted legacy request",
+                        RelatedEntityRef = $"leave-request:{legacyLeave.Id}",
+                        CreatedAtUtc = DateTime.UtcNow
+                    },
+                    new Notification
+                    {
+                        RecipientUserId = unrelatedUser.Id,
+                        NotificationType = NotificationType.NewLeaveRequest,
+                        Message = "Unrelated notification",
+                        RelatedEntityRef = $"leave-request:{unrelatedLeave.Id}",
+                        CreatedAtUtc = DateTime.UtcNow
+                    },
+                    new Notification
+                    {
+                        RecipientUserId = dev1User.Id,
+                        NotificationType = NotificationType.NewLeaveRequest,
+                        Message = "dev1 notification",
+                        RelatedEntityRef = $"leave-request:{dev1Leave.Id}",
+                        CreatedAtUtc = DateTime.UtcNow
+                    },
+                    new Notification
+                    {
+                        RecipientUserId = dev2User.Id,
+                        NotificationType = NotificationType.NewLeaveRequest,
+                        Message = "dev2 notification",
+                        RelatedEntityRef = $"leave-request:{dev2Leave.Id}",
+                        CreatedAtUtc = DateTime.UtcNow
+                    });
+                context.DashboardWidgetPreferences.AddRange(
+                    new DashboardWidgetPreference
+                    {
+                        UserId = legacyUsers[1].Id,
+                        WidgetKey = "legacy-widget",
+                        IsVisible = true
+                    },
+                    new DashboardWidgetPreference
+                    {
+                        UserId = unrelatedUser.Id,
+                        WidgetKey = "unrelated-widget",
+                        IsVisible = true
+                    },
+                    new DashboardWidgetPreference
+                    {
+                        UserId = dev1User.Id,
+                        WidgetKey = "dev1-widget",
+                        IsVisible = true
+                    },
+                    new DashboardWidgetPreference
+                    {
+                        UserId = dev2User.Id,
+                        WidgetKey = "dev2-widget",
+                        IsVisible = true
+                    });
                 await context.SaveChangesAsync();
             }
 
-            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
-            await using (var moveLukaScope = provider.CreateAsyncScope())
-            {
-                var context = moveLukaScope.ServiceProvider
-                    .GetRequiredService<ApplicationDbContext>();
-                var lukaProfile = await context.Employees
-                    .SingleAsync(employee => employee.User.Email == "luka.babic@workpulse.test");
-                Assert.Equal("Luka", lukaProfile.FirstName);
-                lukaProfile.DepartmentId = engineeringDepartmentId;
-                await context.SaveChangesAsync();
-            }
-
-            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
             await DbSeeder.SeedDevelopmentAccountsAsync(provider);
 
             await using var verifyScope = provider.CreateAsyncScope();
             var verifyContext = verifyScope.ServiceProvider
                 .GetRequiredService<ApplicationDbContext>();
-            var managerProfile = await verifyContext.Employees
-                .AsNoTracking()
-                .SingleAsync(employee => employee.UserId == managerId);
-            Assert.Equal(engineeringDepartmentId, managerProfile.DepartmentId);
+            var userManager = verifyScope.ServiceProvider
+                .GetRequiredService<UserManager<IdentityUser>>();
+            foreach (var email in legacyEmails)
+            {
+                Assert.Null(await userManager.FindByEmailAsync(email));
+            }
+
+            Assert.Null(await userManager.FindByEmailAsync("manager@workplus.local"));
+            Assert.Null(await userManager.FindByEmailAsync("employee@workplus.local"));
+            Assert.Null(await userManager.FindByNameAsync("dev1"));
+            Assert.Null(await userManager.FindByNameAsync("dev2"));
+            var manager = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.ManagerEmail);
+            var employee = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.EmployeeEmail);
+            Assert.NotNull(manager);
+            Assert.NotNull(employee);
+            Assert.Equal(managerId, manager.Id);
+            Assert.Equal(employeeId, employee.Id);
+            Assert.Equal(unrelatedUserId, (await userManager.FindByEmailAsync("unrelated@example.test"))?.Id);
+            Assert.NotEqual(dev1Id, dev2Id);
+
+            Assert.Equal(3, await verifyContext.Users.CountAsync());
+            Assert.Equal(3, await verifyContext.Employees.CountAsync());
             Assert.Equal(
-                "72613590826",
+                0,
+                await verifyContext.Employees.CountAsync(profile =>
+                    legacyEmails.Contains(profile.User.Email!)));
+            Assert.Equal(2, await verifyContext.WorkLogs.CountAsync());
+            Assert.Equal(1, await verifyContext.LeaveRequests.CountAsync());
+            Assert.Equal(1, await verifyContext.Notifications.CountAsync());
+            Assert.Equal(1, await verifyContext.DashboardWidgetPreferences.CountAsync());
+            Assert.Equal(
+                0,
+                await verifyContext.Employees.CountAsync(profile =>
+                    profile.UserId == dev1Id || profile.UserId == dev2Id));
+            Assert.Equal(
+                "Janja",
                 await verifyContext.Employees
-                    .Where(employee => employee.User.Email == "luka.babic@workpulse.test")
-                    .Select(employee => employee.OIB)
+                    .Where(profile => profile.UserId == manager.Id)
+                    .Select(profile => profile.FirstName)
                     .SingleAsync());
             Assert.Equal(
-                1,
-                await verifyContext.Employees.CountAsync(
-                    employee => employee.User.Email == "luka.babic@workpulse.test"));
-
-            var employeeService = new EmployeeService(
-                verifyContext,
-                verifyScope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>(),
-                verifyScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
-                TimeProvider.System);
-            var directory = await employeeService.GetDirectoryAsync(
-                managerProfile.DepartmentId,
-                search: null,
-                sort: "name",
-                page: 1);
-            var lukaRows = directory.Items
-                .Where(employee => employee.FirstName == "Luka" && employee.LastName == "Babić")
-                .ToList();
-
-            Assert.Single(lukaRows);
-            Assert.Equal(3, directory.TotalCount);
+                "Eugen",
+                await verifyContext.Employees
+                    .Where(profile => profile.UserId == employee.Id)
+                    .Select(profile => profile.FirstName)
+                    .SingleAsync());
         }
         finally
         {
-            await using var cleanupContext = new ApplicationDbContext(
-                new DbContextOptionsBuilder<ApplicationDbContext>()
-                    .UseSqlServer(connectionString)
-                    .Options);
+            await using var cleanupContext = new ApplicationDbContext(options);
             await cleanupContext.Database.EnsureDeletedAsync();
         }
     }
