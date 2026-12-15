@@ -128,6 +128,100 @@ public class LeaveRequestServiceTests
     }
 
     [Fact]
+    public async Task Manager_request_list_prioritizes_pending_department_requests()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"ManagerLeaveList_{Guid.NewGuid():N}")
+            .Options;
+        await using var context = new ApplicationDbContext(options);
+        context.Departments.AddRange(
+            new Department { Id = 1, Name = "Engineering", Code = "ENG" },
+            new Department { Id = 2, Name = "Design", Code = "DSN" });
+        context.Employees.AddRange(
+            new Employee
+            {
+                Id = 1,
+                UserId = "manager",
+                FirstName = "Manager",
+                LastName = "Reviewer",
+                OIB = "11111111111",
+                DepartmentId = 1
+            },
+            new Employee
+            {
+                Id = 2,
+                UserId = "employee",
+                FirstName = "Team",
+                LastName = "Employee",
+                OIB = "22222222222",
+                DepartmentId = 1
+            },
+            new Employee
+            {
+                Id = 3,
+                UserId = "external",
+                FirstName = "Outside",
+                LastName = "Employee",
+                OIB = "33333333333",
+                DepartmentId = 2
+            });
+        context.LeaveTypes.Add(new LeaveType
+        {
+            Id = 1,
+            Name = "Annual leave",
+            DeductsFromVacation = true
+        });
+        context.LeaveRequests.AddRange(
+            Enumerable.Range(1, 21).Select(index => new LeaveRequest
+            {
+                Id = index,
+                EmployeeId = 2,
+                LeaveTypeId = 1,
+                StartDate = new DateOnly(2027, 1, 4),
+                EndDate = new DateOnly(2027, 1, 4),
+                WorkingDaysCount = 1,
+                CreatedAt = new DateTime(2026, 1, 2).AddMinutes(index),
+                Status = LeaveStatus.Approved
+            }));
+        context.LeaveRequests.AddRange(
+            new LeaveRequest
+            {
+                Id = 22,
+                EmployeeId = 2,
+                LeaveTypeId = 1,
+                StartDate = new DateOnly(2027, 1, 5),
+                EndDate = new DateOnly(2027, 1, 5),
+                WorkingDaysCount = 1,
+                CreatedAt = new DateTime(2026, 1, 1),
+                Status = LeaveStatus.Pending
+            },
+            new LeaveRequest
+            {
+                Id = 23,
+                EmployeeId = 3,
+                LeaveTypeId = 1,
+                StartDate = new DateOnly(2027, 1, 5),
+                EndDate = new DateOnly(2027, 1, 5),
+                WorkingDaysCount = 1,
+                CreatedAt = new DateTime(2026, 1, 1),
+                Status = LeaveStatus.Pending
+            });
+        await context.SaveChangesAsync();
+
+        var service = new LeaveRequestService(
+            context,
+            new FixedTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            NullLogger<LeaveRequestService>.Instance);
+        var managerList = await service.GetRequestsAsync(1, 1, isManager: true, page: 1);
+
+        Assert.Equal(22, managerList.TotalCount);
+        Assert.Equal(20, managerList.Requests.Count);
+        Assert.Equal(LeaveStatus.Pending, managerList.Requests[0].Status);
+        Assert.Equal(22, managerList.Requests[0].Id);
+        Assert.DoesNotContain(managerList.Requests, request => request.Id == 23);
+    }
+
+    [Fact]
     public async Task Leave_preview_reports_days_balances_and_department_conflicts_using_server_rules()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Data;
@@ -184,6 +185,7 @@ public class EmployeesController(
             return Forbid();
         }
 
+        model.OIB = model.OIB?.Trim() ?? string.Empty;
         await PopulateDepartmentOptionsAsync(model.DepartmentId);
         if (!await context.Departments
                 .AsNoTracking()
@@ -192,9 +194,12 @@ public class EmployeesController(
             ModelState.AddModelError(nameof(model.DepartmentId), "Select an existing department.");
         }
 
-        if (!OibValidator.IsValidOib(model.OIB))
+        if (!OibValidator.IsValidOib(model.OIB) &&
+            ModelState.GetFieldValidationState(nameof(model.OIB)) != ModelValidationState.Invalid)
         {
-            ModelState.AddModelError(nameof(model.OIB), "Enter a valid OIB.");
+            ModelState.AddModelError(
+                nameof(model.OIB),
+                "OIB must contain exactly 11 digits.");
         }
 
         if (!ModelState.IsValid)

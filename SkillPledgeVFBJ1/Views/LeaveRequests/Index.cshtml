@@ -81,20 +81,32 @@ else
                             }
                         </td>
                         <td class="text-nowrap">
-                            @if (isManager && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
+                            @if (isManager && !isOwner &&
+                                request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)
                             {
-                                <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="d-inline" data-confirm="Approve this leave request?">
+                                <form asp-action="Approve"
+                                      asp-route-id="@request.Id"
+                                      method="post"
+                                      asp-antiforgery="true"
+                                      class="d-inline"
+                                      data-confirm="Approve this leave request?">
                                     <button type="submit" class="btn btn-accent btn-sm">Approve</button>
                                 </form>
-                                <form asp-action="Reject" method="post" class="d-inline" data-confirm="Deny this leave request?">
+                                <form asp-action="Deny"
+                                      method="post"
+                                      asp-antiforgery="true"
+                                      class="d-inline"
+                                      data-confirm="Deny this leave request?">
                                     <input type="hidden" name="Id" value="@request.Id" />
                                     <input type="text"
                                            name="RejectionReason"
                                            maxlength="300"
                                            required
+                                           aria-required="true"
                                            aria-label="Reason for denial"
-                                           placeholder="Reason for denial"
+                                           placeholder="Required reason for denial"
                                            class="form-control form-control-sm mb-1" />
+                                    <small class="form-text">Required to deny this request.</small>
                                     <button type="submit" class="btn btn-danger btn-sm">Deny</button>
                                 </form>
                             }

@@ -33,7 +33,9 @@ public sealed class LeaveRequestService(
         var pageCount = (int)Math.Ceiling(totalCount / (double)RequestPageSize);
         var selectedPage = pageCount == 0 ? 1 : Math.Clamp(page, 1, pageCount);
         var requests = await query
-            .OrderByDescending(request => request.CreatedAt)
+            .OrderByDescending(request =>
+                isManager && request.Status == LeaveStatus.Pending)
+            .ThenByDescending(request => request.CreatedAt)
             .ThenByDescending(request => request.Id)
             .Skip((selectedPage - 1) * RequestPageSize)
             .Take(RequestPageSize)

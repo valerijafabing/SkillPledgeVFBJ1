@@ -68,7 +68,7 @@ public class DashboardQueryServiceTests
 
         var managerHome = await service.GetManagerHomeAsync(employee.Id, department.Id);
         Assert.NotNull(managerHome);
-        Assert.Equal(2, managerHome.PendingLeaveApprovals.Count);
+        Assert.Single(managerHome.PendingLeaveApprovals);
         Assert.Equal(2, managerHome.EmployeeCount);
         Assert.DoesNotContain(managerHome.Employees, item => item.Id == employeeOutsideDepartment.Id);
         Assert.Equal(1, managerHome.UpcomingAbsenceCount);

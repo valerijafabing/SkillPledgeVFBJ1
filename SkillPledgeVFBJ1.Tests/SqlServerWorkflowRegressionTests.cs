@@ -291,6 +291,9 @@ public class SqlServerWorkflowRegressionTests
             .UseSqlServer(connectionString)
             .Options;
         string managerUserId;
+        int firstEmployeeId;
+        int secondEmployeeId;
+        int departmentId;
 
         try
         {
@@ -315,14 +318,21 @@ public class SqlServerWorkflowRegressionTests
                 var managerUser = await CreateUserAsync(userManager, "review-manager");
                 managerUserId = managerUser.Id;
                 Assert.True((await userManager.AddToRoleAsync(managerUser, "Manager")).Succeeded);
+                Assert.True(await userManager.IsInRoleAsync(managerUser, "Manager"));
+                var managerPrincipal = await new UserClaimsPrincipalFactory<IdentityUser, IdentityRole>(
+                    userManager,
+                    roleManager,
+                    Options.Create(new IdentityOptions()))
+                    .CreateAsync(managerUser);
+                Assert.True(managerPrincipal.IsInRole("Manager"));
                 var firstUser = await CreateUserAsync(userManager, "review-first");
                 var secondUser = await CreateUserAsync(userManager, "review-second");
 
                 var department = new Department { Name = "Review team", Code = "REV" };
                 var leaveType = new LeaveType
                 {
-                    Name = "Personal leave",
-                    DeductsFromVacation = false
+                    Name = "Annual leave",
+                    DeductsFromVacation = true
                 };
                 context.Departments.Add(department);
                 context.LeaveTypes.Add(leaveType);
@@ -347,12 +357,47 @@ public class SqlServerWorkflowRegressionTests
                     department.Id);
                 context.Employees.AddRange(manager, firstEmployee, secondEmployee);
                 await context.SaveChangesAsync();
+                firstEmployeeId = firstEmployee.Id;
+                secondEmployeeId = secondEmployee.Id;
+                departmentId = department.Id;
 
                 var firstStart = GetNextWeekday(TimeProvider.System.GetLocalNow().DateTime, 14);
                 var secondStart = GetNextWeekday(TimeProvider.System.GetLocalNow().DateTime, 35);
                 var approveRequest = CreatePendingRequest(firstEmployee.Id, leaveType.Id, firstStart);
                 var rejectRequest = CreatePendingRequest(secondEmployee.Id, leaveType.Id, secondStart);
-                context.LeaveRequests.AddRange(approveRequest, rejectRequest);
+                var overlapRequest = CreatePendingRequest(secondEmployee.Id, leaveType.Id, firstStart);
+                context.LeaveRequests.AddRange(approveRequest, rejectRequest, overlapRequest);
+                await context.SaveChangesAsync();
+
+                var listController = new LeaveRequestsController(
+                    context,
+                    scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>(),
+                    scope.ServiceProvider.GetRequiredService<ILeaveRequestService>())
+                {
+                    ControllerContext = new ControllerContext(new ActionContext(
+                        new Microsoft.AspNetCore.Http.DefaultHttpContext
+                        {
+                            RequestServices = scope.ServiceProvider,
+                            User = managerPrincipal
+                        },
+                        new RouteData(),
+                        new ControllerActionDescriptor()))
+                };
+                var listResult = Assert.IsType<ViewResult>(await listController.Index());
+                var leaveList = Assert.IsType<LeaveRequestListViewModel>(listResult.Model);
+                Assert.Equal(3, leaveList.Requests.Count);
+                Assert.All(leaveList.Requests, request => Assert.Equal(LeaveStatus.Pending, request.Status));
+
+                var blockedController = CreateManagerLeaveController(
+                    scope.ServiceProvider,
+                    managerUser.Id);
+                Assert.IsType<RedirectToActionResult>(
+                    await blockedController.Approve(approveRequest.Id));
+                Assert.Equal(
+                    "Department conflict: another employee has overlapping pending or approved leave.",
+                    blockedController.TempData["ErrorMessage"]);
+                Assert.Equal(LeaveStatus.Pending, approveRequest.Status);
+                context.LeaveRequests.Remove(overlapRequest);
                 await context.SaveChangesAsync();
 
                 var approved = await ReviewAsManagerAsync(
@@ -383,6 +428,44 @@ public class SqlServerWorkflowRegressionTests
             Assert.Equal(managerUserId, reviewedRequests[1].ReviewedByUserId);
             Assert.NotNull(reviewedRequests[1].ReviewedAt);
             Assert.Equal("Please choose different dates.", reviewedRequests[1].RejectionReason);
+
+            var approvedEmployee = await verificationContext.Employees
+                .Include(employee => employee.LeaveRequests)
+                .ThenInclude(request => request.LeaveType)
+                .SingleAsync(employee => employee.Id == firstEmployeeId);
+            var deniedEmployee = await verificationContext.Employees
+                .Include(employee => employee.LeaveRequests)
+                .ThenInclude(request => request.LeaveType)
+                .SingleAsync(employee => employee.Id == secondEmployeeId);
+            Assert.Equal(
+                reviewedRequests[0].WorkingDaysCount,
+                approvedEmployee.CalculateUsedVacationDays(reviewedRequests[0].StartDate.Year));
+            Assert.Equal(
+                0,
+                deniedEmployee.CalculateUsedVacationDays(reviewedRequests[1].StartDate.Year));
+
+            var employeeService = new LeaveRequestService(
+                verificationContext,
+                TimeProvider.System,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<LeaveRequestService>.Instance);
+            var employeeList = await employeeService.GetRequestsAsync(
+                firstEmployeeId,
+                departmentId,
+                isManager: false,
+                page: 1);
+            Assert.Contains(
+                employeeList.Requests,
+                request => request.Status == LeaveStatus.Approved &&
+                    request.ReviewedByUserId == managerUserId);
+            var deniedEmployeeList = await employeeService.GetRequestsAsync(
+                secondEmployeeId,
+                departmentId,
+                isManager: false,
+                page: 1);
+            Assert.Contains(
+                deniedEmployeeList.Requests,
+                request => request.Status == LeaveStatus.Rejected &&
+                    request.RejectionReason == "Please choose different dates.");
         }
         finally
         {
@@ -491,6 +574,20 @@ public class SqlServerWorkflowRegressionTests
         int requestId,
         string? rejectionReason)
     {
+        var controller = CreateManagerLeaveController(services, managerUserId);
+        return rejectionReason is null
+            ? await controller.Approve(requestId)
+            : await controller.Deny(new LeaveReviewViewModel
+            {
+                Id = requestId,
+                RejectionReason = rejectionReason
+            });
+    }
+
+    private static LeaveRequestsController CreateManagerLeaveController(
+        IServiceProvider services,
+        string managerUserId)
+    {
         var context = services.GetRequiredService<ApplicationDbContext>();
         var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
         var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
@@ -513,14 +610,7 @@ public class SqlServerWorkflowRegressionTests
                 httpContext,
                 new TestTempDataProvider())
         };
-
-        return rejectionReason is null
-            ? await controller.Approve(requestId)
-            : await controller.Reject(new LeaveReviewViewModel
-            {
-                Id = requestId,
-                RejectionReason = rejectionReason
-            });
+        return controller;
     }
 
     private sealed class TestTempDataProvider : Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataProvider

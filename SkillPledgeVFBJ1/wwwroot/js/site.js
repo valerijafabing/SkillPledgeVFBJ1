@@ -50,6 +50,12 @@
         applySeasonalTheme(!seasonalThemeEnabled, true);
     });
 
+    document.querySelectorAll("[data-trim-whitespace]").forEach(input => {
+        input.addEventListener("input", () => {
+            input.value = input.value.trim();
+        });
+    });
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (seasonalThemeAvailable && !reducedMotion) {
         document.querySelectorAll("[data-seasonal-snow]").forEach(snowScene => {
