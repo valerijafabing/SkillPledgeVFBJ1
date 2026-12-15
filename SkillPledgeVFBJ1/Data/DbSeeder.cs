@@ -11,6 +11,9 @@ namespace SkillPledgeVFBJ1.Data;
 
 public static class DbSeeder
 {
+    private const string SeededLukaEmail = "luka.babic@workpulse.test";
+    private const string SeededLukaOib = "72613590826";
+
     public static async Task SeedAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
@@ -25,15 +28,14 @@ public static class DbSeeder
         await context.Database.MigrateAsync();
         var hadEmployeeRecords = await context.Employees.AnyAsync();
 
-        await EnsureDevelopmentAccountsAsync(
-            context,
-            roleManager,
-            userManager,
-            configuration,
-            logger);
-
         if (hadEmployeeRecords)
         {
+            await EnsureDevelopmentAccountsAsync(
+                context,
+                roleManager,
+                userManager,
+                configuration,
+                logger);
             return;
         }
 
@@ -57,7 +59,7 @@ public static class DbSeeder
             "Manager");
         var dev1User = await EnsureDemoUserAsync(
             userManager,
-            "luka.babic@workpulse.test",
+            SeededLukaEmail,
             "Employee");
         var dev2User = await EnsureDemoUserAsync(
             userManager,
@@ -85,7 +87,7 @@ public static class DbSeeder
             dev1User,
             "Luka",
             "Babić",
-            "72613590826",
+            SeededLukaOib,
             engineering,
             totalVacationDays: 22);
         var dev2 = await EnsureEmployeeAsync(
@@ -122,6 +124,13 @@ public static class DbSeeder
             fin2,
             annualVacation,
             sickLeave);
+
+        await EnsureDevelopmentAccountsAsync(
+            context,
+            roleManager,
+            userManager,
+            configuration,
+            logger);
     }
 
     public static async Task SeedDevelopmentAccountsAsync(IServiceProvider services)
@@ -158,41 +167,82 @@ public static class DbSeeder
             "employee@workpulse.local",
             "Employee",
             logger);
+        var lukaAccount = await EnsureDemoUserAsync(
+            userManager,
+            SeededLukaEmail,
+            "Employee");
 
-        if (managerAccount is not null || employeeAccount is not null)
+        var managerProfile = managerAccount is null
+            ? null
+            : await FindDevelopmentProfileAsync(context, managerAccount);
+        var employeeProfile = employeeAccount is null
+            ? null
+            : await FindDevelopmentProfileAsync(context, employeeAccount);
+        var lukaProfile = await FindDevelopmentProfileAsync(context, lukaAccount);
+        if (lukaProfile is null)
         {
-            var managerProfile = managerAccount is null
-                ? null
-                : await FindDevelopmentProfileAsync(
-                    context,
-                    managerAccount);
-            var employeeProfile = employeeAccount is null
-                ? null
-                : await FindDevelopmentProfileAsync(context, employeeAccount);
-
-            if ((managerAccount is not null && managerProfile is null) ||
-                (employeeAccount is not null && employeeProfile is null))
+            lukaProfile = await context.Employees
+                .Include(profile => profile.Department)
+                .SingleOrDefaultAsync(profile => profile.OIB == SeededLukaOib);
+            if (lukaProfile is not null &&
+                (lukaProfile.FirstName != "Luka" || lukaProfile.LastName != "Babić"))
             {
-                var demoDepartment = managerProfile?.Department ??
-                    await EnsureDevelopmentDepartmentAsync(context);
-                if (managerAccount is not null && managerProfile is null)
-                {
-                    managerProfile = await CreateDevelopmentProfileAsync(
-                        context,
-                        managerAccount,
-                        "Manager",
-                        demoDepartment);
-                }
-
-                if (employeeAccount is not null && employeeProfile is null)
-                {
-                    await CreateDevelopmentProfileAsync(
-                        context,
-                        employeeAccount,
-                        "Employee",
-                        managerProfile?.Department ?? demoDepartment);
-                }
+                throw new InvalidOperationException(
+                    "The seeded Luka OIB is already assigned to a different employee profile.");
             }
+        }
+
+        var developmentDepartment = lukaProfile?.Department ??
+            managerProfile?.Department ??
+            employeeProfile?.Department ??
+            await EnsureDevelopmentDepartmentAsync(context);
+
+        if (managerAccount is not null)
+        {
+            if (managerProfile is null)
+            {
+                managerProfile = await CreateDevelopmentProfileAsync(
+                    context,
+                    managerAccount,
+                    "Manager",
+                    developmentDepartment);
+            }
+            else
+            {
+                managerProfile.DepartmentId = developmentDepartment.Id;
+            }
+        }
+
+        if (employeeAccount is not null)
+        {
+            if (employeeProfile is null)
+            {
+                employeeProfile = await CreateDevelopmentProfileAsync(
+                    context,
+                    employeeAccount,
+                    "Employee",
+                    developmentDepartment);
+            }
+            else
+            {
+                employeeProfile.DepartmentId = developmentDepartment.Id;
+            }
+        }
+
+        if (lukaProfile is null)
+        {
+            await EnsureEmployeeAsync(
+                context,
+                lukaAccount,
+                "Luka",
+                "Babić",
+                SeededLukaOib,
+                developmentDepartment,
+                totalVacationDays: 22);
+        }
+        else
+        {
+            await context.SaveChangesAsync();
         }
     }
 
