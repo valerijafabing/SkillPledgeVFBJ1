@@ -88,7 +88,9 @@
     }
 }
 <!DOCTYPE html>
-<html lang="en" data-seasonal-theme-available="@seasonalThemeAvailable.ToString().ToLowerInvariant()">
+<html lang="en"
+      data-seasonal-theme-available="@seasonalThemeAvailable.ToString().ToLowerInvariant()"
+      data-theme="@(seasonalThemeAvailable ? "seasonal" : null)">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -170,6 +172,7 @@
 
     <div class="wp-shell @(isAuthenticated ? "wp-shell-authenticated" : "wp-shell-public") @(currentArea == "Identity" ? "wp-identity-shell" : string.Empty)">
         <aside class="wp-sidebar" id="wp-sidebar" aria-label="SkillPledge navigation">
+            <div class="wp-sidebar-seasonal-snow" data-seasonal-snow aria-hidden="true"></div>
             <a class="wp-brand" asp-area="" asp-controller="Home" asp-action="Index">
                 <img class="wp-brand-logo" src="~/images/skillpledge-logo-sidebar.svg" alt="SkillPledge" />
                 <img class="wp-brand-icon" src="~/images/skillpledge-mark.svg" alt="" aria-hidden="true" />
