@@ -83,9 +83,23 @@ public class SqlServerWorkflowRegressionTests
 
             await using (var setupScope = provider.CreateAsyncScope())
             {
-                await setupScope.ServiceProvider
-                    .GetRequiredService<ApplicationDbContext>()
-                    .Database.EnsureCreatedAsync();
+                var setupContext = setupScope.ServiceProvider
+                    .GetRequiredService<ApplicationDbContext>();
+                await setupContext.Database.EnsureCreatedAsync();
+                var setupUserManager = setupScope.ServiceProvider
+                    .GetRequiredService<UserManager<IdentityUser>>();
+                var unlinkedEmployeeAccount = new IdentityUser
+                {
+                    UserName = "employee@workpulse.local",
+                    Email = "employee@workpulse.local",
+                    EmailConfirmed = false
+                };
+                var createResult = await setupUserManager.CreateAsync(unlinkedEmployeeAccount);
+
+                Assert.True(
+                    createResult.Succeeded,
+                    string.Join("; ", createResult.Errors.Select(error => error.Description)));
+                Assert.False(await setupContext.Employees.AnyAsync());
             }
 
             await DbSeeder.SeedDevelopmentAccountsAsync(provider);
@@ -95,7 +109,7 @@ public class SqlServerWorkflowRegressionTests
             var context = scope.ServiceProvider
                 .GetRequiredService<ApplicationDbContext>();
             var manager = await userManager.FindByEmailAsync("manager@workplus.local");
-            var employee = await userManager.FindByEmailAsync("employee@workplus.local");
+            var employee = await userManager.FindByEmailAsync("employee@workpulse.local");
 
             Assert.NotNull(manager);
             Assert.NotNull(employee);
@@ -103,6 +117,7 @@ public class SqlServerWorkflowRegressionTests
             Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
             Assert.True(await userManager.IsInRoleAsync(manager, "Manager"));
             Assert.True(await userManager.IsInRoleAsync(employee, "Employee"));
+            Assert.False(employee.EmailConfirmed);
 
             var managerDashboardController = new HomeController(
                 context,
@@ -158,6 +173,8 @@ public class SqlServerWorkflowRegressionTests
             Assert.All(profiles, profile => Assert.True(OibValidator.IsValidOib(profile.OIB)));
             var managerProfile = await context.Employees
                 .SingleAsync(profile => profile.UserId == manager.Id);
+            Assert.True(await context.Employees
+                .AnyAsync(profile => profile.UserId == employee.Id));
             managerProfile.FirstName = "Retained";
             await context.SaveChangesAsync();
 

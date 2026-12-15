@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
@@ -77,6 +78,81 @@ public class AuthorizationRegressionTests
         var result = await controller.Approve(fixture.PendingExternalRequest.Id);
 
         Assert.IsType<ForbidResult>(result);
+    }
+
+    [Fact]
+    public async Task Public_registration_creates_employee_account_linked_to_department_profile()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var registration = new RegisterModel(
+            fixture.Context,
+            fixture.UserManager,
+            fixture.RoleManager)
+        {
+            Input = new RegisterModel.InputModel
+            {
+                FirstName = "New",
+                LastName = "Employee",
+                Email = "new.registration@example.test",
+                OIB = " 11111111111 ",
+                DepartmentId = fixture.EngineeringDepartment.Id,
+                Password = "SecurePass!234",
+                ConfirmPassword = "SecurePass!234"
+            },
+            TempData = new TempDataDictionary(
+                new DefaultHttpContext(),
+                new TestTempDataProvider())
+        };
+
+        var result = Assert.IsType<RedirectToPageResult>(
+            await registration.OnPostAsync(CancellationToken.None));
+
+        Assert.Equal("/Account/Login", result.PageName);
+        Assert.Equal("Account created. You can now sign in.", registration.TempData["StatusMessage"]);
+        var user = await fixture.UserManager.FindByEmailAsync("new.registration@example.test");
+        Assert.NotNull(user);
+        Assert.False(user.EmailConfirmed);
+        Assert.True(await fixture.UserManager.CheckPasswordAsync(user, "SecurePass!234"));
+        Assert.True(await fixture.UserManager.IsInRoleAsync(user, "Employee"));
+        Assert.False(await fixture.UserManager.IsInRoleAsync(user, "Manager"));
+
+        var employee = await fixture.Context.Employees.SingleAsync(
+            profile => profile.UserId == user.Id);
+        Assert.Equal("New", employee.FirstName);
+        Assert.Equal("Employee", employee.LastName);
+        Assert.Equal("11111111111", employee.OIB);
+        Assert.Equal(fixture.EngineeringDepartment.Id, employee.DepartmentId);
+    }
+
+    [Fact]
+    public async Task Public_registration_rejects_an_existing_employee_OIB()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var registration = new RegisterModel(
+            fixture.Context,
+            fixture.UserManager,
+            fixture.RoleManager)
+        {
+            Input = new RegisterModel.InputModel
+            {
+                FirstName = "Duplicate",
+                LastName = "Employee",
+                Email = "duplicate.registration@example.test",
+                OIB = fixture.Employee.OIB,
+                DepartmentId = fixture.EngineeringDepartment.Id,
+                Password = "SecurePass!234",
+                ConfirmPassword = "SecurePass!234"
+            },
+            TempData = new TempDataDictionary(
+                new DefaultHttpContext(),
+                new TestTempDataProvider())
+        };
+
+        var result = await registration.OnPostAsync(CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Contains("Input.OIB", registration.ModelState.Keys);
+        Assert.Null(await fixture.UserManager.FindByEmailAsync("duplicate.registration@example.test"));
     }
 
     [Fact]

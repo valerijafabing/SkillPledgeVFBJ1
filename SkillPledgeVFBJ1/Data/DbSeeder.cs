@@ -155,7 +155,7 @@ public static class DbSeeder
         var employeeAccount = await EnsureProvisionedAccountAsync(
             userManager,
             configuration["DemoAccounts:EmployeePassword"],
-            "employee@workplus.local",
+            "employee@workpulse.local",
             "Employee",
             logger);
 
@@ -324,6 +324,14 @@ public static class DbSeeder
 
                 user = existingUser;
             }
+        }
+        if (!string.IsNullOrWhiteSpace(password) &&
+            !await userManager.HasPasswordAsync(user))
+        {
+            var addPasswordResult = await userManager.AddPasswordAsync(user, password);
+            EnsureSucceeded(
+                addPasswordResult,
+                $"setting the initial password for development account '{email}'");
         }
 
         if (!await userManager.IsInRoleAsync(user, role))
