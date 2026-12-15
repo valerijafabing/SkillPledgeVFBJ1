@@ -20,7 +20,7 @@ Without those secret values, startup warns and does not create a new account. Th
 
 Employees can also register with their profile details, OIB, and department. Registration creates an Employee-only account and profile; Manager accounts remain invitation-only. Outgoing email confirmation is not configured, so new registrations can sign in without email confirmation.
 
-The seeder uses ASP.NET Core Identity to hash passwords and will not reset an existing password. If a named development account exists without a password, it adds the configured secret as that account's initial password. It assigns the expected role when missing. In Development, it creates a missing profile for these named demo accounts in a shared `WorkPulse Demo` department, using generic demo names and deterministic synthetic OIB values. Existing employee profiles and an existing account's email-confirmation state are left unchanged. Do not use these synthetic profiles as production personnel records.
+The seeder uses ASP.NET Core Identity to hash passwords and will not reset an existing password. If a named development account exists without a password, it adds the configured secret as that account's initial password. It assigns the expected role when missing. In Development, it maintains the existing Luka Babić sample employee profile and places the named manager and employee accounts in Luka's department so the manager's department-scoped roster includes him. If Luka's seeded profile is missing, it recreates that known sample profile rather than adding a second record. Missing profiles for the named development accounts use generic demo names and deterministic synthetic OIB values. Existing profile details and an existing account's email-confirmation state are preserved; the named development accounts' department assignment is reconciled to Luka's profile. Do not use these synthetic profiles as production personnel records.
 
 Identity includes roles in the authentication cookie when the user signs in. If the seeder repairs a role while a user is already signed in, sign out and back in to refresh the role claim.
 
@@ -30,7 +30,7 @@ The default LocalDB connection is machine-local and cannot be shared by other co
 
 ## Recent fixes and manual checks
 
-- Development startup can safely provision the named development Identity accounts and missing demo profiles using locally supplied secrets; existing passwords and profile records are left unchanged.
+- Development startup can safely provision the named development Identity accounts, maintain Luka's sample employee profile, and align the development accounts with his department-scoped roster; existing passwords and profile details are preserved.
 - Clock-out now splits shifts at local midnight into one `WorkLog` per date, matching the existing date/start/end model. Break minutes are deducted, and shifts longer than 24 hours save only the first 24 hours with a clear warning.
 - Manager leave review keeps the existing department-scoped approval, overlap and vacation-balance checks, and reviewer/time audit. The denial action is presented as **Deny**; the persisted status remains `Rejected` for compatibility.
 - Payroll export writes asynchronously to a UTF-8-BOM stream, returns an explicit CSV charset and filename, and logs/report errors without exposing exception details.

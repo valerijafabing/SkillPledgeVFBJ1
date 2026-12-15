@@ -198,6 +198,129 @@ public class SqlServerWorkflowRegressionTests
     }
 
     [Fact]
+    public async Task Development_seeder_adds_Luka_and_keeps_manager_directory_in_sync()
+    {
+        var connectionString = GetTestConnectionString();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DemoAccounts:ManagerPassword"] = "ManagerTestPass9!",
+                ["DemoAccounts:EmployeePassword"] = "EmployeeTestPass9!"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(TimeProvider.System);
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options.UseSqlServer(connectionString));
+        services.AddDefaultIdentity<IdentityUser>()
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<ApplicationDbContext>();
+        using var provider = services.BuildServiceProvider();
+
+        try
+        {
+            int engineeringDepartmentId;
+            string managerId;
+            await using (var setupScope = provider.CreateAsyncScope())
+            {
+                var context = setupScope.ServiceProvider
+                    .GetRequiredService<ApplicationDbContext>();
+                await context.Database.EnsureCreatedAsync();
+                var engineering = new Department
+                {
+                    Name = "Software Engineering",
+                    Code = "ENG"
+                };
+                var demo = new Department { Name = "WorkPulse Demo", Code = "DEMO" };
+                context.Departments.AddRange(engineering, demo);
+                await context.SaveChangesAsync();
+                engineeringDepartmentId = engineering.Id;
+
+                var userManager = setupScope.ServiceProvider
+                    .GetRequiredService<UserManager<IdentityUser>>();
+                var roleManager = setupScope.ServiceProvider
+                    .GetRequiredService<RoleManager<IdentityRole>>();
+                await roleManager.CreateAsync(new IdentityRole("Manager"));
+                await roleManager.CreateAsync(new IdentityRole("Employee"));
+
+                var manager = new IdentityUser
+                {
+                    UserName = "manager@workplus.local",
+                    Email = "manager@workplus.local",
+                    EmailConfirmed = true
+                };
+                Assert.True((await userManager.CreateAsync(manager)).Succeeded);
+                Assert.True((await userManager.AddToRoleAsync(manager, "Manager")).Succeeded);
+                managerId = manager.Id;
+
+                context.Employees.Add(
+                    CreateEmployee(manager.Id, "Demo", "Manager", "48392017460", demo.Id));
+                await context.SaveChangesAsync();
+            }
+
+            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
+            await using (var moveLukaScope = provider.CreateAsyncScope())
+            {
+                var context = moveLukaScope.ServiceProvider
+                    .GetRequiredService<ApplicationDbContext>();
+                var lukaProfile = await context.Employees
+                    .SingleAsync(employee => employee.User.Email == "luka.babic@workpulse.test");
+                Assert.Equal("Luka", lukaProfile.FirstName);
+                lukaProfile.DepartmentId = engineeringDepartmentId;
+                await context.SaveChangesAsync();
+            }
+
+            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
+            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
+
+            await using var verifyScope = provider.CreateAsyncScope();
+            var verifyContext = verifyScope.ServiceProvider
+                .GetRequiredService<ApplicationDbContext>();
+            var managerProfile = await verifyContext.Employees
+                .AsNoTracking()
+                .SingleAsync(employee => employee.UserId == managerId);
+            Assert.Equal(engineeringDepartmentId, managerProfile.DepartmentId);
+            Assert.Equal(
+                "72613590826",
+                await verifyContext.Employees
+                    .Where(employee => employee.User.Email == "luka.babic@workpulse.test")
+                    .Select(employee => employee.OIB)
+                    .SingleAsync());
+            Assert.Equal(
+                1,
+                await verifyContext.Employees.CountAsync(
+                    employee => employee.User.Email == "luka.babic@workpulse.test"));
+
+            var employeeService = new EmployeeService(
+                verifyContext,
+                verifyScope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>(),
+                verifyScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+                TimeProvider.System);
+            var directory = await employeeService.GetDirectoryAsync(
+                managerProfile.DepartmentId,
+                search: null,
+                sort: "name",
+                page: 1);
+            var lukaRows = directory.Items
+                .Where(employee => employee.FirstName == "Luka" && employee.LastName == "Babić")
+                .ToList();
+
+            Assert.Single(lukaRows);
+            Assert.Equal(3, directory.TotalCount);
+        }
+        finally
+        {
+            await using var cleanupContext = new ApplicationDbContext(
+                new DbContextOptionsBuilder<ApplicationDbContext>()
+                    .UseSqlServer(connectionString)
+                    .Options);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
     public async Task Manager_export_returns_scoped_utf8_csv_from_sql_server()
     {
         var connectionString = GetTestConnectionString();
