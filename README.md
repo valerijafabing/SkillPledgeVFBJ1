@@ -20,6 +20,8 @@ Without those secret values, startup warns and does not create a new account. Th
 
 The seeder uses ASP.NET Core Identity to hash passwords and will not reset the password of an account that already exists. It assigns the expected role when missing. In Development, it creates a missing profile for these two named demo accounts in a shared `WorkPulse Demo` department, using generic demo names and deterministic synthetic OIB values. Existing user and employee records are left unchanged, including an existing account's email-confirmation state. Do not use these synthetic profiles as production personnel records.
 
+Identity includes roles in the authentication cookie when the user signs in. If the seeder repairs a role while a user is already signed in, sign out and back in to refresh the role claim.
+
 The default LocalDB connection is machine-local and cannot be shared by other computers. For cross-machine sign-in, configure `ConnectionStrings__DefaultConnection` on every app instance to point to the same reachable SQL Server database, and ensure the database's network access and SQL Server authentication are configured for those instances. Keep connection credentials and passwords in User Secrets, environment variables, or your deployment secret store, never in checked-in settings. Existing users and passwords are not copied between databases by the seeder.
 
 **Fresh-database migration correction:** `20261210111801_AddWorkPulseEmployeeDomain` renames the `Employees` primary-key index, so SQL Server requires `sp_rename` object type `INDEX`, not `OBJECT`. The model also explicitly retains the 128-character Identity login/token key lengths already present in the migration snapshot. A SQL Server regression test applies all migrations to a fresh database. The existing migration source is corrected rather than adding a follow-up migration, because a follow-up could not run until the broken migration completed. Databases that already recorded this migration are not rerun by EF; no schema change is needed for them.
@@ -32,6 +34,8 @@ The default LocalDB connection is machine-local and cannot be shared by other co
 - Payroll export writes asynchronously to a UTF-8-BOM stream, returns an explicit CSV charset and filename, and logs/report errors without exposing exception details.
 - Working Hours now opens a department-scoped monthly overview for managers and the signed-in employee's own timesheet for employees.
 - During the configured seasonal window, both roles see the shared “Merry Christmas & Happy Holidays” greeting and a subtle falling-snow effect. Reduced-motion preferences disable the flakes; the existing navy, orange-gold and cream palette is retained.
+- Leave approvals are prioritized at the top of manager request lists and the approval dashboard remains visible while actionable requests exist, even if its widget preference is hidden. Review POST actions require the Manager role, include anti-forgery validation, and report overlap or validation errors through the shared alert UI. Approved leave changes the remaining balance; denied leave does not.
+- Employee OIB validation trims surrounding whitespace and accepts exactly 11 ASCII digits without checksum validation. The same rule is on the employee create model and entity model; there is currently no employee-profile edit page or endpoint.
 
 Manual verification checklist:
 
@@ -42,6 +46,9 @@ Manual verification checklist:
 - Download payroll CSV, verify Croatian characters open correctly in Excel, and reload/navigate the site after the download.
 - Check that manager Working Hours shows only the manager's department, and employee My Working Hours opens only their own timesheet.
 - Check the seasonal greeting and snow effect for both roles; enable reduced motion and confirm the flakes stop.
+- Confirm seasonal greeting/accent text is green while the navy, orange-gold and cream UI palette remains unchanged.
+- As a manager, approve one request and deny another, reload both manager and employee pages, and verify persisted statuses, audit information, and that only approved annual leave reduces the employee's remaining days.
+- Create an employee using an 11-digit OIB (including surrounding whitespace) and confirm it is saved trimmed; try 10- and 12-digit values and confirm the exact-length validation message.
 
 ## Optional seasonal theme
 

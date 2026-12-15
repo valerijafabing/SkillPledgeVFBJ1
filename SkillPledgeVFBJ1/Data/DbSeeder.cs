@@ -406,7 +406,7 @@ public static class DbSeeder
         }
 
         throw new InvalidOperationException(
-            "Could not allocate a unique synthetic OIB for a Development demo profile.");
+            "Could not allocate a unique 11-digit synthetic OIB for a Development demo profile.");
     }
 
     private static async Task<Employee> EnsureEmployeeAsync(
@@ -420,7 +420,7 @@ public static class DbSeeder
     {
         if (!OibValidator.IsValidOib(oib))
         {
-            throw new InvalidOperationException($"Demo OIB '{oib}' failed checksum validation.");
+            throw new InvalidOperationException($"Demo OIB '{oib}' must contain exactly 11 digits.");
         }
 
         var employee = await context.Employees

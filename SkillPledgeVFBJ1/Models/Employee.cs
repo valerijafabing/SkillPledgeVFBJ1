@@ -6,6 +6,8 @@ namespace SkillPledgeVFBJ1.Models;
 
 public class Employee
 {
+    private string _oib = string.Empty;
+
     public int Id { get; set; }
 
     [Required]
@@ -23,9 +25,12 @@ public class Employee
     public string LastName { get; set; } = string.Empty;
 
     [Required]
-    [StringLength(11, MinimumLength = 11)]
     [RegularExpression("^[0-9]{11}$", ErrorMessage = "OIB must contain exactly 11 digits.")]
-    public string OIB { get; set; } = string.Empty;
+    public string OIB
+    {
+        get => _oib;
+        set => _oib = value?.Trim() ?? string.Empty;
+    }
 
     public int TeamSize { get; set; }
 

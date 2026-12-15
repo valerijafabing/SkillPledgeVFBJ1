@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using System.Reflection;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -28,6 +30,22 @@ namespace SkillPledgeVFBJ1.Tests;
 
 public class AuthorizationRegressionTests
 {
+    [Fact]
+    public void Leave_review_actions_require_manager_post_and_antiforgery()
+    {
+        foreach (var actionName in new[] { nameof(LeaveRequestsController.Approve), nameof(LeaveRequestsController.Deny) })
+        {
+            var action = typeof(LeaveRequestsController).GetMethod(actionName);
+
+            Assert.NotNull(action);
+            Assert.Equal(
+                "Manager",
+                Assert.Single(action!.GetCustomAttributes<AuthorizeAttribute>()).Roles);
+            Assert.NotEmpty(action.GetCustomAttributes<HttpPostAttribute>());
+            Assert.NotEmpty(action.GetCustomAttributes<ValidateAntiForgeryTokenAttribute>());
+        }
+    }
+
     [Fact]
     public async Task Employee_cannot_view_another_employees_profile()
     {
@@ -109,7 +127,7 @@ public class AuthorizationRegressionTests
         var controller = fixture.CreateLeaveRequestsController(fixture.ManagerUser);
 
         var result = Assert.IsType<RedirectToActionResult>(
-            await controller.Reject(new LeaveReviewViewModel
+            await controller.Deny(new LeaveReviewViewModel
             {
                 Id = ownDepartmentRequest.Id,
                 RejectionReason = "   "
@@ -540,7 +558,7 @@ public class AuthorizationRegressionTests
             FirstName = "New",
             LastName = "Employee",
             Email = "new.employee@example.test",
-            OIB = CreateValidOib("1234567890"),
+            OIB = " 11111111111 ",
             TotalVacationDays = 24,
             DepartmentId = fixture.OtherDepartment.Id
         };
@@ -560,6 +578,7 @@ public class AuthorizationRegressionTests
         var provisionedEmployee = await fixture.Context.Employees
             .SingleAsync(employee => employee.UserId == provisionedUser.Id);
         Assert.Equal(fixture.OtherDepartment.Id, provisionedEmployee.DepartmentId);
+        Assert.Equal("11111111111", provisionedEmployee.OIB);
         Assert.Equal(model.TotalVacationDays, provisionedEmployee.TotalVacationDays);
         Assert.DoesNotContain("Manager", fixture.PropertiesOf(model));
         Assert.IsType<NotFoundResult>(
@@ -596,7 +615,7 @@ public class AuthorizationRegressionTests
             FirstName = "New",
             LastName = "Employee",
             Email = "unknown.department@example.test",
-            OIB = CreateValidOib("1234567890"),
+            OIB = "22222222222",
             DepartmentId = int.MaxValue
         };
 
@@ -617,23 +636,6 @@ public class AuthorizationRegressionTests
         var result = await controller.ExportPayrollCsv();
 
         Assert.IsType<ForbidResult>(result);
-    }
-
-    private static string CreateValidOib(string firstTenDigits)
-    {
-        var remainder = 10;
-        foreach (var digit in firstTenDigits)
-        {
-            remainder = (remainder + digit - '0') % 10;
-            if (remainder == 0)
-            {
-                remainder = 10;
-            }
-
-            remainder = remainder * 2 % 11;
-        }
-
-        return $"{firstTenDigits}{(11 - remainder) % 10}";
     }
 
     private sealed class AuthFixture : IAsyncDisposable

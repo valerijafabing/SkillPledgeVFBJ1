@@ -402,6 +402,7 @@ public sealed class DashboardQueryService(
                 employee.DepartmentId == departmentId)
             .Select(employee => new
             {
+                employee.UserId,
                 employee.FirstName,
                 employee.LastName
             })
@@ -454,6 +455,7 @@ public sealed class DashboardQueryService(
             .AsNoTracking()
             .Where(request =>
                 request.Employee.DepartmentId == departmentId &&
+                request.Employee.UserId != managerFirstName.UserId &&
                 request.Status == LeaveStatus.Pending)
             .OrderBy(request => request.StartDate)
             .ThenBy(request => request.Employee.LastName)

@@ -77,7 +77,7 @@
         </article>
     </section>
 
-    <section class="wp-panel wp-command-approvals mb-4 wp-dashboard-widget @(Model.IsWidgetVisible("pending-approvals") ? string.Empty : "d-none")"
+    <section class="wp-panel wp-command-approvals mb-4 wp-dashboard-widget @((Model.PendingLeaveCount > 0 || Model.IsWidgetVisible("pending-approvals")) ? string.Empty : "d-none")"
              style="order:@Model.GetWidgetOrder("pending-approvals")"
              aria-labelledby="pending-approvals">
         <div class="wp-section-heading">
@@ -136,16 +136,20 @@
                             </div>
                         }
                         <div class="wp-approval-actions">
+                            @if (User.IsInRole("Manager"))
+                            {
                             <form asp-controller="LeaveRequests"
                                   asp-action="Approve"
                                   asp-route-id="@approval.Id"
                                   method="post"
+                                  asp-antiforgery="true"
                                   data-confirm="Approve this leave request?">
                                 <button type="submit" class="btn btn-accent">Approve request</button>
                             </form>
                             <form asp-controller="LeaveRequests"
-                                  asp-action="Reject"
+                                  asp-action="Deny"
                                   method="post"
+                                  asp-antiforgery="true"
                                   class="wp-reject-form"
                                   data-confirm="Deny this leave request?">
                                 <input type="hidden" name="Id" value="@approval.Id" />
@@ -155,11 +159,14 @@
                                        name="RejectionReason"
                                        maxlength="300"
                                        required
+                                       aria-required="true"
                                        aria-label="Reason for denying @approval.Employee.FirstName @approval.Employee.LastName"
-                                       placeholder="Reason for denial"
+                                       placeholder="Required reason for denial"
                                        class="form-control" />
+                                <small class="form-text">Required to deny this request.</small>
                                 <button type="submit" class="btn btn-outline-danger">Deny</button>
                             </form>
+                            }
                         </div>
                     </article>
                 }

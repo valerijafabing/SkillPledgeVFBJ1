@@ -429,6 +429,7 @@ public class LeaveRequestsController(
     }
 
     [HttpPost]
+    [Authorize(Roles = "Manager")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id)
     {
@@ -479,8 +480,9 @@ public class LeaveRequestsController(
     }
 
     [HttpPost]
+    [Authorize(Roles = "Manager")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reject(LeaveReviewViewModel model)
+    public async Task<IActionResult> Deny(LeaveReviewViewModel model)
     {
         var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
         if (manager is null)
@@ -514,7 +516,7 @@ public class LeaveRequestsController(
 
         if (result.Status == LeaveRequestOperationStatus.Succeeded)
         {
-            TempData["StatusMessage"] = "Leave request rejected.";
+            TempData["StatusMessage"] = "Leave request denied.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -522,8 +524,8 @@ public class LeaveRequestsController(
         {
             LeaveRequestOperationStatus.DepartmentLockUnavailable =>
                 "Could not safely review this request. Please try again.",
-            LeaveRequestOperationStatus.NotPending => "Only pending leave requests can be rejected.",
-            _ => "The leave request could not be rejected. Please try again."
+            LeaveRequestOperationStatus.NotPending => "Only pending leave requests can be denied.",
+            _ => "The leave request could not be denied. Please try again."
         };
         return RedirectToAction(nameof(Index));
     }
