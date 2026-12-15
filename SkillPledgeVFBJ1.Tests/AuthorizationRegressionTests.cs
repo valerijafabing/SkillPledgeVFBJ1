@@ -81,78 +81,139 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
-    public async Task Public_registration_creates_employee_account_linked_to_department_profile()
+    public async Task Public_registration_is_disabled_and_does_not_create_users_or_profiles()
     {
         await using var fixture = await AuthFixture.CreateAsync();
-        var registration = new RegisterModel(
-            fixture.Context,
-            fixture.UserManager,
-            fixture.RoleManager)
-        {
-            Input = new RegisterModel.InputModel
-            {
-                FirstName = "New",
-                LastName = "Employee",
-                Email = "new.registration@example.test",
-                OIB = " 11111111111 ",
-                DepartmentId = fixture.EngineeringDepartment.Id,
-                Password = "SecurePass!234",
-                ConfirmPassword = "SecurePass!234"
-            },
-            TempData = new TempDataDictionary(
-                new DefaultHttpContext(),
-                new TestTempDataProvider())
-        };
+        var registration = new RegisterModel();
+        var initialUserCount = await fixture.Context.Users.CountAsync();
+        var initialEmployeeCount = await fixture.Context.Employees.CountAsync();
 
-        var result = Assert.IsType<RedirectToPageResult>(
-            await registration.OnPostAsync(CancellationToken.None));
-
-        Assert.Equal("/Account/Login", result.PageName);
-        Assert.Equal("Account created. You can now sign in.", registration.TempData["StatusMessage"]);
-        var user = await fixture.UserManager.FindByEmailAsync("new.registration@example.test");
-        Assert.NotNull(user);
-        Assert.False(user.EmailConfirmed);
-        Assert.True(await fixture.UserManager.CheckPasswordAsync(user, "SecurePass!234"));
-        Assert.True(await fixture.UserManager.IsInRoleAsync(user, "Employee"));
-        Assert.False(await fixture.UserManager.IsInRoleAsync(user, "Manager"));
-
-        var employee = await fixture.Context.Employees.SingleAsync(
-            profile => profile.UserId == user.Id);
-        Assert.Equal("New", employee.FirstName);
-        Assert.Equal("Employee", employee.LastName);
-        Assert.Equal("11111111111", employee.OIB);
-        Assert.Equal(fixture.EngineeringDepartment.Id, employee.DepartmentId);
+        Assert.IsType<NotFoundResult>(registration.OnGet());
+        Assert.IsType<NotFoundResult>(registration.OnPost());
+        Assert.Equal(initialUserCount, await fixture.Context.Users.CountAsync());
+        Assert.Equal(initialEmployeeCount, await fixture.Context.Employees.CountAsync());
     }
 
     [Fact]
-    public async Task Public_registration_rejects_an_existing_employee_OIB()
+    public async Task Only_configured_demo_addresses_are_valid_for_login()
     {
         await using var fixture = await AuthFixture.CreateAsync();
-        var registration = new RegisterModel(
-            fixture.Context,
-            fixture.UserManager,
-            fixture.RoleManager)
+        Assert.True(DemoAccountEmailPolicy.IsAllowed("manager@workpulse.local"));
+        Assert.True(DemoAccountEmailPolicy.IsAllowed("employee@workpulse.local"));
+        Assert.True(DemoAccountEmailPolicy.IsAllowed("  MANAGER@WORKPULSE.LOCAL "));
+        Assert.False(DemoAccountEmailPolicy.IsAllowed("luka.babic@workpulse.test"));
+        Assert.False(DemoAccountEmailPolicy.IsAllowed("someone@example.test"));
+        Assert.False(DemoAccountEmailPolicy.IsAllowed(null));
+        Assert.True(DemoAccountEmailPolicy.CanSignIn(new IdentityUser
         {
-            Input = new RegisterModel.InputModel
+            Email = "manager@workpulse.local",
+            EmailConfirmed = true
+        }));
+        Assert.False(DemoAccountEmailPolicy.CanSignIn(new IdentityUser
+        {
+            Email = "manager@workpulse.local",
+            EmailConfirmed = false
+        }));
+        Assert.False(DemoAccountEmailPolicy.CanSignIn(new IdentityUser
+        {
+            Email = "someone@example.test",
+            EmailConfirmed = true
+        }));
+
+        var validator = new AllowedAccountEmailUserValidator();
+        Assert.True((await validator.ValidateAsync(
+            fixture.UserManager,
+            new IdentityUser { Email = "manager@workpulse.local" })).Succeeded);
+        Assert.False((await validator.ValidateAsync(
+            fixture.UserManager,
+            new IdentityUser { Email = "someone@example.test" })).Succeeded);
+    }
+
+    [Fact]
+    public async Task Identity_password_sign_in_check_accepts_only_the_two_demo_accounts()
+    {
+        const string password = "DemoTestPass9!";
+        const string unlistedEmail = "someone@example.test";
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options.UseInMemoryDatabase($"DemoAccountSignIn_{Guid.NewGuid():N}"));
+        services.AddDefaultIdentity<IdentityUser>(options =>
             {
-                FirstName = "Duplicate",
-                LastName = "Employee",
-                Email = "duplicate.registration@example.test",
-                OIB = fixture.Employee.OIB,
-                DepartmentId = fixture.EngineeringDepartment.Id,
-                Password = "SecurePass!234",
-                ConfirmPassword = "SecurePass!234"
+                options.SignIn.RequireConfirmedAccount = true;
+                options.User.RequireUniqueEmail = true;
+            })
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<ApplicationDbContext>()
+            .AddUserValidator<AllowedAccountEmailUserValidator>();
+        services.AddScoped<IUserConfirmation<IdentityUser>, AllowlistedAccountConfirmation>();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var signInManager = scope.ServiceProvider.GetRequiredService<SignInManager<IdentityUser>>();
+        var allowedUsers = new List<IdentityUser>();
+
+        foreach (var email in new[]
+                 {
+                     DemoAccountEmailPolicy.ManagerEmail,
+                     DemoAccountEmailPolicy.EmployeeEmail
+                 })
+        {
+            var user = new IdentityUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true
+            };
+            var createResult = await userManager.CreateAsync(user, password);
+            Assert.True(
+                createResult.Succeeded,
+                string.Join("; ", createResult.Errors.Select(error => error.Description)));
+            allowedUsers.Add(user);
+        }
+
+        var rejectedNewUser = await userManager.CreateAsync(
+            new IdentityUser
+            {
+                UserName = unlistedEmail,
+                Email = unlistedEmail,
+                EmailConfirmed = true
             },
-            TempData = new TempDataDictionary(
-                new DefaultHttpContext(),
-                new TestTempDataProvider())
+            password);
+        Assert.False(rejectedNewUser.Succeeded);
+        Assert.Contains(rejectedNewUser.Errors, error => error.Code == "EmailNotAllowed");
+
+        var existingUnlistedUser = new IdentityUser
+        {
+            UserName = unlistedEmail,
+            Email = unlistedEmail,
+            EmailConfirmed = true
         };
+        existingUnlistedUser.NormalizedUserName =
+            userManager.NormalizeName(existingUnlistedUser.UserName);
+        existingUnlistedUser.NormalizedEmail =
+            userManager.NormalizeEmail(existingUnlistedUser.Email);
+        existingUnlistedUser.PasswordHash =
+            userManager.PasswordHasher.HashPassword(existingUnlistedUser, password);
+        context.Users.Add(existingUnlistedUser);
+        await context.SaveChangesAsync();
 
-        var result = await registration.OnPostAsync(CancellationToken.None);
+        foreach (var user in allowedUsers)
+        {
+            var result = await signInManager.CheckPasswordSignInAsync(
+                user,
+                password,
+                lockoutOnFailure: false);
+            Assert.True(result.Succeeded);
+        }
 
-        Assert.IsType<PageResult>(result);
-        Assert.Contains("Input.OIB", registration.ModelState.Keys);
-        Assert.Null(await fixture.UserManager.FindByEmailAsync("duplicate.registration@example.test"));
+        var unlistedSignIn = await signInManager.CheckPasswordSignInAsync(
+            existingUnlistedUser,
+            password,
+            lockoutOnFailure: false);
+        Assert.True(unlistedSignIn.IsNotAllowed);
     }
 
     [Fact]
