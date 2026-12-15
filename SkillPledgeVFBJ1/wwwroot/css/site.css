@@ -31,6 +31,8 @@
   --wp-space-5: 1.5rem;
   --wp-space-6: 2rem;
   --seasonal-green: #1F6F43;
+  --seasonal-pine: #45675A;
+  --seasonal-gold: #D6AD69;
   --seasonal-winter-white: #FAF8F3;
 }
 
@@ -1474,10 +1476,19 @@ textarea.form-control {
 }
 
 html[data-theme="seasonal"] {
-  --wp-text: #3f4b58;
-  --wp-text-muted: #6d7782;
-  --wp-border: #ded7ca;
-  --wp-border-strong: #c9c0b2;
+  --wp-navy: var(--seasonal-green);
+  --wp-navy-deep: #1d3129;
+  --wp-navy-soft: var(--seasonal-pine);
+  --wp-cream: #edf4ee;
+  --wp-orange: var(--seasonal-gold);
+  --wp-paper: #fbfdfb;
+  --wp-paper-muted: #e7f0e8;
+  --wp-text: #3d5048;
+  --wp-text-muted: #596b61;
+  --wp-border: #d7dfd8;
+  --wp-border-strong: #bdcbc1;
+  --wp-shadow: 0 12px 30px rgba(29, 49, 41, .09);
+  --wp-shadow-card: 0 4px 18px rgba(29, 49, 41, .055);
 }
 
 html[data-theme="seasonal"] body,
@@ -1595,13 +1606,13 @@ html[data-theme="seasonal"] .wp-seasonal-toggle {
   width: min(100%, 56rem);
   padding: clamp(1.25rem, 3vw, 2rem);
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--seasonal-green) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--seasonal-gold) 42%, transparent);
   border-radius: 1.1rem;
-  color: var(--wp-text);
+  color: var(--seasonal-winter-white);
   background:
-    radial-gradient(ellipse at 86% 22%, color-mix(in srgb, var(--seasonal-green) 10%, transparent), transparent 34%),
-    linear-gradient(118deg, var(--wp-paper), var(--wp-cream));
-  box-shadow: 0 12px 30px rgba(25, 38, 53, .14);
+    radial-gradient(ellipse at 86% 22%, color-mix(in srgb, var(--seasonal-gold) 18%, transparent), transparent 34%),
+    linear-gradient(118deg, var(--seasonal-green), #314f43 68%, var(--seasonal-pine));
+  box-shadow: 0 12px 30px rgba(29, 49, 41, .14);
 }
 
 .wp-seasonal-banner-copy {
@@ -1612,7 +1623,7 @@ html[data-theme="seasonal"] .wp-seasonal-toggle {
 
 .wp-seasonal-kicker {
   margin-bottom: .45rem;
-  color: var(--seasonal-green);
+  color: #ead4a6;
   font-size: .7rem;
   font-weight: 700;
   letter-spacing: .12em;
@@ -1621,12 +1632,12 @@ html[data-theme="seasonal"] .wp-seasonal-toggle {
 
 .wp-seasonal-banner h1 {
   margin-bottom: .35rem;
-  color: var(--seasonal-green);
+  color: var(--seasonal-winter-white);
 }
 
 .wp-seasonal-support {
   margin-bottom: .75rem;
-  color: var(--wp-text-muted);
+  color: #e5edf3;
 }
 
 .wp-seasonal-year-link {
@@ -1635,17 +1646,17 @@ html[data-theme="seasonal"] .wp-seasonal-toggle {
   align-items: center;
   gap: .45rem;
   padding: .5rem .85rem;
-  border: 1px solid color-mix(in srgb, var(--seasonal-green) 55%, white);
+  border: 1px solid rgba(250, 248, 243, .5);
   border-radius: .65rem;
-  color: var(--seasonal-green);
+  color: var(--seasonal-winter-white);
   font-weight: 650;
   text-decoration: none;
 }
 
 .wp-seasonal-year-link:hover {
-  color: var(--seasonal-green);
-  border-color: var(--seasonal-green);
-  background: color-mix(in srgb, var(--seasonal-green) 10%, white);
+  color: #fff;
+  border-color: var(--seasonal-gold);
+  background: rgba(250, 248, 243, .1);
 }
 
 .wp-seasonal-snow {
@@ -1686,8 +1697,8 @@ html[data-theme="seasonal"] .wp-seasonal-toggle {
 }
 
 html[data-theme="seasonal"] .wp-year-summary {
-  border-top: 3px solid var(--seasonal-green);
-  background: linear-gradient(135deg, #fff, var(--seasonal-winter-white));
+  border-top: 3px solid var(--seasonal-gold);
+  background: linear-gradient(135deg, var(--wp-paper), var(--wp-paper-muted));
 }
 
 html[data-theme="seasonal"] .wp-year-summary .wp-stat-value {

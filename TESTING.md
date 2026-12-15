@@ -41,12 +41,12 @@ dotnet run
 
 The next Development startup recreates/migrates the database and seeds the accounts and sample records again. Reset between cases that approve, reject, delete, or otherwise change seeded records.
 
-## US1 — Invite and log in
+## US1 — Register, invite, and log in
 
 | ID | Steps | Expected result | Result | Issue |
 |---|---|---|---|---|
-| T01 | While signed out, open `/Identity/Account/Register` and submit a registration POST. | Both requests return not found; no public account is created. |  |  |
-| T02 | As a department manager, create an employee with a valid OIB, then open the returned setup link. Set a password and sign in. | The account is assigned only the Employee role, remains unavailable before setup, and can sign in after email confirmation and password setup. |  |  |
+| T01 | While signed out, open `/Identity/Account/Register` and submit valid employee details with a unique email and OIB. | Registration creates an Employee-role account linked to an employee profile in the selected department; the account can sign in. |  |  |
+| T02 | As a department manager, create an employee with a valid OIB, then open the returned setup link. Set a password and sign in. | The account is assigned only the Employee role, remains unavailable before setup, and can sign in after password setup. |  |  |
 | T03 | Try to reuse an invitation link after the account has been activated. | The setup link is rejected and cannot change the active account. |  |  |
 
 ## US2 — Log daily working hours and overtime
