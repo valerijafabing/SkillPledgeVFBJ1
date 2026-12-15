@@ -52,9 +52,7 @@ public class DashboardViewModel
 
     public string Greeting { get; init; } = "Hello";
 
-    public string? SeasonalGreeting { get; set; }
-
-    public string? SeasonalSupportingText { get; set; }
+    public SeasonalGreetingViewModel? SeasonalGreeting { get; set; }
 
     public ShiftClockViewModel ShiftClock { get; init; } = new();
 

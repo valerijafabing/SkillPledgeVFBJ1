@@ -50,6 +50,25 @@
         applySeasonalTheme(!seasonalThemeEnabled, true);
     });
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (seasonalThemeAvailable && !reducedMotion) {
+        document.querySelectorAll("[data-seasonal-snow]").forEach(snowScene => {
+            for (let index = 0; index < 32; index += 1) {
+                const duration = 5 + Math.random() * 8;
+                const snowflake = document.createElement("span");
+                snowflake.className = "wp-seasonal-snowflake";
+                snowflake.style.left = `${Math.random() * 100}%`;
+                snowflake.style.setProperty("--snow-duration", `${duration}s`);
+                snowflake.style.setProperty("--snow-delay", `${-Math.random() * duration}s`);
+                snowflake.style.setProperty("--snow-size", `${0.45 + Math.random() * 0.65}rem`);
+                snowflake.style.color = index % 3 === 0
+                    ? "rgba(201, 224, 242, .82)"
+                    : "rgba(250, 248, 243, .76)";
+                snowScene.appendChild(snowflake);
+            }
+        });
+    }
+
     const liveClock = document.getElementById("live-clock");
     const elapsedTimer = document.getElementById("elapsed-shift-time");
     if (liveClock || elapsedTimer) {

@@ -73,7 +73,7 @@ else
                         <td>
                             @if (request.RejectionReason is not null)
                             {
-                                <span><strong>Rejected:</strong> @request.RejectionReason</span>
+                                <span><strong>Denied:</strong> @request.RejectionReason</span>
                             }
                             else
                             {
@@ -86,16 +86,16 @@ else
                                 <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="d-inline" data-confirm="Approve this leave request?">
                                     <button type="submit" class="btn btn-accent btn-sm">Approve</button>
                                 </form>
-                                <form asp-action="Reject" method="post" class="d-inline" data-confirm="Reject this leave request?">
+                                <form asp-action="Reject" method="post" class="d-inline" data-confirm="Deny this leave request?">
                                     <input type="hidden" name="Id" value="@request.Id" />
                                     <input type="text"
                                            name="RejectionReason"
                                            maxlength="300"
                                            required
-                                           aria-label="Rejection reason"
-                                           placeholder="Rejection reason"
+                                           aria-label="Reason for denial"
+                                           placeholder="Reason for denial"
                                            class="form-control form-control-sm mb-1" />
-                                    <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                                    <button type="submit" class="btn btn-danger btn-sm">Deny</button>
                                 </form>
                             }
                             @if (isOwner && request.Status == SkillPledgeVFBJ1.Models.LeaveStatus.Pending)

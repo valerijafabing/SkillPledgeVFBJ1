@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SkillPledgeVFBJ1.Helpers;
@@ -14,16 +18,24 @@ public static class DbSeeder
         var context = serviceProvider.GetRequiredService<ApplicationDbContext>();
         var roleManager = serviceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = serviceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+        var logger = serviceProvider.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("DevelopmentAccountSeeder");
 
         await context.Database.MigrateAsync();
+        var hadEmployeeRecords = await context.Employees.AnyAsync();
 
-        if (await context.Employees.AnyAsync())
+        await EnsureDevelopmentAccountsAsync(
+            context,
+            roleManager,
+            userManager,
+            configuration,
+            logger);
+
+        if (hadEmployeeRecords)
         {
             return;
         }
-
-        await EnsureRoleAsync(roleManager, "Manager");
-        await EnsureRoleAsync(roleManager, "Employee");
 
         var engineering = await EnsureDepartmentAsync(context, "Software Engineering", "ENG");
         var financeHr = await EnsureDepartmentAsync(context, "Finance & HR", "FIN");
@@ -112,6 +124,78 @@ public static class DbSeeder
             sickLeave);
     }
 
+    public static async Task SeedDevelopmentAccountsAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var serviceProvider = scope.ServiceProvider;
+        await EnsureDevelopmentAccountsAsync(
+            serviceProvider.GetRequiredService<ApplicationDbContext>(),
+            serviceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+            serviceProvider.GetRequiredService<UserManager<IdentityUser>>(),
+            serviceProvider.GetRequiredService<IConfiguration>(),
+            serviceProvider.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("DevelopmentAccountSeeder"));
+    }
+
+    private static async Task EnsureDevelopmentAccountsAsync(
+        ApplicationDbContext context,
+        RoleManager<IdentityRole> roleManager,
+        UserManager<IdentityUser> userManager,
+        IConfiguration configuration,
+        ILogger logger)
+    {
+        await EnsureRoleAsync(roleManager, "Manager");
+        await EnsureRoleAsync(roleManager, "Employee");
+        var managerAccount = await EnsureProvisionedAccountAsync(
+            userManager,
+            configuration["DemoAccounts:ManagerPassword"],
+            "manager@workplus.local",
+            "Manager",
+            logger);
+        var employeeAccount = await EnsureProvisionedAccountAsync(
+            userManager,
+            configuration["DemoAccounts:EmployeePassword"],
+            "employee@workplus.local",
+            "Employee",
+            logger);
+
+        if (managerAccount is not null || employeeAccount is not null)
+        {
+            var managerProfile = managerAccount is null
+                ? null
+                : await FindDevelopmentProfileAsync(
+                    context,
+                    managerAccount);
+            var employeeProfile = employeeAccount is null
+                ? null
+                : await FindDevelopmentProfileAsync(context, employeeAccount);
+
+            if ((managerAccount is not null && managerProfile is null) ||
+                (employeeAccount is not null && employeeProfile is null))
+            {
+                var demoDepartment = managerProfile?.Department ??
+                    await EnsureDevelopmentDepartmentAsync(context);
+                if (managerAccount is not null && managerProfile is null)
+                {
+                    managerProfile = await CreateDevelopmentProfileAsync(
+                        context,
+                        managerAccount,
+                        "Manager",
+                        demoDepartment);
+                }
+
+                if (employeeAccount is not null && employeeProfile is null)
+                {
+                    await CreateDevelopmentProfileAsync(
+                        context,
+                        employeeAccount,
+                        "Employee",
+                        managerProfile?.Department ?? demoDepartment);
+                }
+            }
+        }
+    }
+
     private static async Task EnsureRoleAsync(
         RoleManager<IdentityRole> roleManager,
         string roleName)
@@ -122,7 +206,10 @@ public static class DbSeeder
         }
 
         var result = await roleManager.CreateAsync(new IdentityRole(roleName));
-        EnsureSucceeded(result, $"creating role '{roleName}'");
+        if (!result.Succeeded && !await roleManager.RoleExistsAsync(roleName))
+        {
+            EnsureSucceeded(result, $"creating role '{roleName}'");
+        }
     }
 
     private static async Task<Department> EnsureDepartmentAsync(
@@ -198,6 +285,128 @@ public static class DbSeeder
         }
 
         return user;
+    }
+
+    private static async Task<IdentityUser?> EnsureProvisionedAccountAsync(
+        UserManager<IdentityUser> userManager,
+        string? password,
+        string email,
+        string role,
+        ILogger logger)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        if (user is null)
+        {
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                logger.LogWarning(
+                    "Development account {Email} was not created because DemoAccounts:{Role}Password is not configured.",
+                    email,
+                    role);
+                return null;
+            }
+
+            user = new IdentityUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true
+            };
+            var createResult = await userManager.CreateAsync(user, password);
+            if (!createResult.Succeeded)
+            {
+                var existingUser = await userManager.FindByEmailAsync(email);
+                if (existingUser is null)
+                {
+                    EnsureSucceeded(createResult, $"creating development account '{email}'");
+                    return null;
+                }
+
+                user = existingUser;
+            }
+        }
+
+        if (!await userManager.IsInRoleAsync(user, role))
+        {
+            var roleResult = await userManager.AddToRoleAsync(user, role);
+            EnsureSucceeded(roleResult, $"adding development account '{email}' to role '{role}'");
+        }
+
+        return user;
+    }
+
+    private static async Task<Department> EnsureDevelopmentDepartmentAsync(
+        ApplicationDbContext context)
+    {
+        var department = await context.Departments
+            .SingleOrDefaultAsync(item => item.Name == "WorkPulse Demo");
+        if (department is not null)
+        {
+            return department;
+        }
+
+        department = new Department
+        {
+            Name = "WorkPulse Demo",
+            Code = "DEMO"
+        };
+        context.Departments.Add(department);
+        await context.SaveChangesAsync();
+        return department;
+    }
+
+    private static Task<Employee?> FindDevelopmentProfileAsync(
+        ApplicationDbContext context,
+        IdentityUser user) =>
+        context.Employees
+            .Include(item => item.Department)
+            .SingleOrDefaultAsync(item => item.UserId == user.Id);
+
+    private static async Task<Employee> CreateDevelopmentProfileAsync(
+        ApplicationDbContext context,
+        IdentityUser user,
+        string role,
+        Department department)
+    {
+        var profile = new Employee
+        {
+            UserId = user.Id,
+            FirstName = "Demo",
+            LastName = role,
+            OIB = await CreateDevelopmentOibAsync(context, user.Email ?? user.UserName ?? role),
+            TotalVacationDays = 20,
+            DepartmentId = department.Id,
+            Department = department
+        };
+        context.Employees.Add(profile);
+        await context.SaveChangesAsync();
+        return profile;
+    }
+
+    private static async Task<string> CreateDevelopmentOibAsync(
+        ApplicationDbContext context,
+        string accountName)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(accountName));
+        var initialValue = BinaryPrimitives.ReadUInt64LittleEndian(hash.AsSpan(0, 8))
+            % 10_000_000_000UL;
+        for (ulong offset = 0; offset < 10_000; offset++)
+        {
+            var firstTenDigits = ((initialValue + offset) % 10_000_000_000UL)
+                .ToString("D10", CultureInfo.InvariantCulture);
+            for (var checkDigit = 0; checkDigit <= 9; checkDigit++)
+            {
+                var candidate = firstTenDigits + checkDigit.ToString(CultureInfo.InvariantCulture);
+                if (OibValidator.IsValidOib(candidate) &&
+                    !await context.Employees.AnyAsync(employee => employee.OIB == candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        throw new InvalidOperationException(
+            "Could not allocate a unique synthetic OIB for a Development demo profile.");
     }
 
     private static async Task<Employee> EnsureEmployeeAsync(

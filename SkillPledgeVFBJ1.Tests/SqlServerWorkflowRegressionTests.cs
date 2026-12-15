@@ -6,9 +6,13 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SkillPledgeVFBJ1.Controllers;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
@@ -19,6 +23,163 @@ namespace SkillPledgeVFBJ1.Tests;
 
 public class SqlServerWorkflowRegressionTests
 {
+    [Fact]
+    public async Task Fresh_database_migrations_apply_and_create_employee_schema()
+    {
+        var connectionString = GetTestConnectionString();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
+
+        try
+        {
+            await using var context = new ApplicationDbContext(options);
+            await context.Database.MigrateAsync();
+
+            Assert.True(await context.Database.CanConnectAsync());
+            Assert.Empty(await context.Employees.ToListAsync());
+            Assert.Equal(2, await context.Departments.CountAsync());
+        }
+        finally
+        {
+            await using var cleanupContext = new ApplicationDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Development_accounts_get_hashed_passwords_and_stable_demo_profiles_without_resetting_existing_users()
+    {
+        var connectionString = GetTestConnectionString();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
+        const string managerPassword = "ManagerTestPass9!";
+        const string employeePassword = "EmployeeTestPass9!";
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DemoAccounts:ManagerPassword"] = managerPassword,
+                ["DemoAccounts:EmployeePassword"] = employeePassword
+            })
+            .Build();
+
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddSingleton(TimeProvider.System);
+            services.AddDbContext<ApplicationDbContext>(dbOptions =>
+                dbOptions.UseSqlServer(connectionString));
+            services.AddScoped<IWorkLogService, WorkLogService>();
+            services.AddScoped<IDashboardQueryService, DashboardQueryService>();
+            services.AddScoped<IDashboardPreferenceService, DashboardPreferenceService>();
+            services.AddDefaultIdentity<IdentityUser>(identityOptions =>
+                identityOptions.SignIn.RequireConfirmedAccount = true)
+                .AddRoles<IdentityRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>();
+            using var provider = services.BuildServiceProvider();
+
+            await using (var setupScope = provider.CreateAsyncScope())
+            {
+                await setupScope.ServiceProvider
+                    .GetRequiredService<ApplicationDbContext>()
+                    .Database.EnsureCreatedAsync();
+            }
+
+            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
+            using var scope = provider.CreateScope();
+            var userManager = scope.ServiceProvider
+                .GetRequiredService<UserManager<IdentityUser>>();
+            var context = scope.ServiceProvider
+                .GetRequiredService<ApplicationDbContext>();
+            var manager = await userManager.FindByEmailAsync("manager@workplus.local");
+            var employee = await userManager.FindByEmailAsync("employee@workplus.local");
+
+            Assert.NotNull(manager);
+            Assert.NotNull(employee);
+            Assert.True(await userManager.CheckPasswordAsync(manager, managerPassword));
+            Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
+            Assert.True(await userManager.IsInRoleAsync(manager, "Manager"));
+            Assert.True(await userManager.IsInRoleAsync(employee, "Employee"));
+
+            var managerDashboardController = new HomeController(
+                context,
+                userManager,
+                scope.ServiceProvider.GetRequiredService<IDashboardQueryService>(),
+                scope.ServiceProvider.GetRequiredService<IDashboardPreferenceService>());
+            var managerHttpContext = CreateDashboardHttpContext(
+                scope.ServiceProvider,
+                manager,
+                "Manager");
+            managerDashboardController.ControllerContext = new ControllerContext(
+                new ActionContext(
+                    managerHttpContext,
+                    new RouteData(),
+                    new ControllerActionDescriptor()));
+            managerDashboardController.TempData = new Microsoft.AspNetCore.Mvc.ViewFeatures.TempDataDictionary(
+                managerHttpContext,
+                new TestTempDataProvider());
+
+            var employeeDashboardController = new DashboardController(
+                context,
+                userManager,
+                scope.ServiceProvider.GetRequiredService<IWorkLogService>(),
+                scope.ServiceProvider.GetRequiredService<IDashboardQueryService>(),
+                scope.ServiceProvider.GetRequiredService<IDashboardPreferenceService>(),
+                TimeProvider.System,
+                new SeasonalThemeAvailability(
+                    Options.Create(new SeasonalThemeOptions()),
+                    TimeProvider.System));
+            var employeeHttpContext = CreateDashboardHttpContext(
+                scope.ServiceProvider,
+                employee,
+                "Employee");
+            employeeDashboardController.ControllerContext = new ControllerContext(
+                new ActionContext(
+                    employeeHttpContext,
+                    new RouteData(),
+                    new ControllerActionDescriptor()));
+            employeeDashboardController.TempData = new Microsoft.AspNetCore.Mvc.ViewFeatures.TempDataDictionary(
+                employeeHttpContext,
+                new TestTempDataProvider());
+
+            Assert.IsType<ViewResult>(await managerDashboardController.Index());
+            Assert.IsType<ViewResult>(await employeeDashboardController.Index());
+
+            var profiles = await context.Employees
+                .AsNoTracking()
+                .Where(profile => profile.UserId == manager.Id || profile.UserId == employee.Id)
+                .Include(profile => profile.Department)
+                .ToListAsync();
+            Assert.Equal(2, profiles.Count);
+            Assert.All(profiles, profile => Assert.Equal("WorkPulse Demo", profile.Department.Name));
+            Assert.All(profiles, profile => Assert.True(OibValidator.IsValidOib(profile.OIB)));
+            var managerProfile = await context.Employees
+                .SingleAsync(profile => profile.UserId == manager.Id);
+            managerProfile.FirstName = "Retained";
+            await context.SaveChangesAsync();
+
+            configuration["DemoAccounts:ManagerPassword"] = "ChangedTestPass8!";
+            await DbSeeder.SeedDevelopmentAccountsAsync(provider);
+
+            Assert.True(await userManager.CheckPasswordAsync(manager, managerPassword));
+            Assert.False(await userManager.CheckPasswordAsync(manager, "ChangedTestPass8!"));
+            Assert.Equal(
+                "Retained",
+                await context.Employees
+                    .Where(profile => profile.UserId == manager.Id)
+                    .Select(profile => profile.FirstName)
+                    .SingleAsync());
+        }
+        finally
+        {
+            await using var cleanupContext = new ApplicationDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
     [Fact]
     public async Task Manager_export_returns_scoped_utf8_csv_from_sql_server()
     {
@@ -83,7 +244,8 @@ public class SqlServerWorkflowRegressionTests
                 context,
                 userManager,
                 scope.ServiceProvider.GetRequiredService<IEmployeeService>(),
-                scope.ServiceProvider.GetRequiredService<IPayrollCsvExportService>());
+                scope.ServiceProvider.GetRequiredService<IPayrollCsvExportService>(),
+                scope.ServiceProvider.GetRequiredService<ILogger<EmployeesController>>());
             var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
             {
                 RequestServices = scope.ServiceProvider,
@@ -96,14 +258,15 @@ public class SqlServerWorkflowRegressionTests
             controller.ControllerContext = new ControllerContext(
                 new ActionContext(httpContext, new RouteData(), new ControllerActionDescriptor()));
 
-            var result = Assert.IsType<FileContentResult>(await controller.ExportPayrollCsv());
+            var result = Assert.IsType<FileStreamResult>(await controller.ExportPayrollCsv());
             var preamble = Encoding.UTF8.GetPreamble();
-            Assert.Equal("text/csv", result.ContentType);
+            Assert.Equal("text/csv; charset=utf-8", result.ContentType);
             Assert.Equal($"WorkPulse_Payroll_{reportDate:yyyy_MM}.csv", result.FileDownloadName);
-            Assert.True(result.FileContents.AsSpan().StartsWith(preamble));
+            var fileContents = Assert.IsType<MemoryStream>(result.FileStream).ToArray();
+            Assert.True(fileContents.AsSpan().StartsWith(preamble));
 
             var csv = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
-                .GetString(result.FileContents, preamble.Length, result.FileContents.Length - preamble.Length);
+                .GetString(fileContents, preamble.Length, fileContents.Length - preamble.Length);
             var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal(
                 "OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays",
@@ -226,6 +389,23 @@ public class SqlServerWorkflowRegressionTests
             await using var cleanupContext = new ApplicationDbContext(options);
             await cleanupContext.Database.EnsureDeletedAsync();
         }
+    }
+
+    private static Microsoft.AspNetCore.Http.DefaultHttpContext CreateDashboardHttpContext(
+        IServiceProvider services,
+        IdentityUser user,
+        string role)
+    {
+        return new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            RequestServices = services,
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id),
+                new Claim(ClaimTypes.Name, user.UserName ?? user.Id),
+                new Claim(ClaimTypes.Role, role)
+            ], "development-account-dashboard-test"))
+        };
     }
 
     private static string GetTestConnectionString()

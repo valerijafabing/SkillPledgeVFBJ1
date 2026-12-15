@@ -16,7 +16,8 @@ public class EmployeesController(
     ApplicationDbContext context,
     UserManager<IdentityUser> userManager,
     IEmployeeService employeeService,
-    IPayrollCsvExportService payrollCsvExportService) : Controller
+    IPayrollCsvExportService payrollCsvExportService,
+    ILogger<EmployeesController> logger) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(
@@ -62,6 +63,97 @@ public class EmployeesController(
         ViewData["Departments"] = departments;
 
         return View(directory);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "Manager")]
+    public async Task<IActionResult> WorkingHours(int? year = null, int? month = null)
+    {
+        var manager = await EmployeeAccess.GetCurrentManagerAsync(context, userManager, User);
+        if (manager is null)
+        {
+            return Forbid();
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var selectedYear = year is >= 1 and <= 9998 ? year.Value : today.Year;
+        var selectedMonth = month is >= 1 and <= 12 ? month.Value : today.Month;
+        var monthStart = new DateOnly(selectedYear, selectedMonth, 1);
+        var nextMonthStart = monthStart.AddMonths(1);
+        var departmentName = await context.Departments
+            .AsNoTracking()
+            .Where(department => department.Id == manager.DepartmentId)
+            .Select(department => department.Name)
+            .SingleOrDefaultAsync();
+        if (departmentName is null)
+        {
+            return NotFound();
+        }
+
+        var logs = await context.WorkLogs
+            .AsNoTracking()
+            .Where(workLog =>
+                workLog.Employee.DepartmentId == manager.DepartmentId &&
+                workLog.Date >= monthStart &&
+                workLog.Date < nextMonthStart)
+            .OrderBy(workLog => workLog.Date)
+            .ThenBy(workLog => workLog.StartTime)
+            .Select(workLog => new
+            {
+                workLog.Id,
+                workLog.EmployeeId,
+                workLog.Employee.FirstName,
+                workLog.Employee.LastName,
+                workLog.Date,
+                workLog.StartTime,
+                workLog.EndTime,
+                workLog.BreakDurationMinutes
+            })
+            .ToListAsync();
+
+        var rows = logs
+            .GroupBy(log => log.EmployeeId)
+            .SelectMany(group =>
+            {
+                var employeeWorkLogs = group.Select(log => new WorkLog
+                {
+                    Id = log.Id,
+                    EmployeeId = log.EmployeeId,
+                    Date = log.Date,
+                    StartTime = log.StartTime,
+                    EndTime = log.EndTime,
+                    BreakDurationMinutes = log.BreakDurationMinutes
+                }).ToList();
+                var employee = new Employee { WorkLogs = employeeWorkLogs };
+                var breakdowns = employee.CalculateWorkLogHourBreakdowns();
+                var employeeName = $"{group.First().FirstName} {group.First().LastName}";
+                return employeeWorkLogs.Select(log => new DepartmentWorkingHoursRowViewModel
+                {
+                    EmployeeId = log.EmployeeId,
+                    EmployeeName = employeeName,
+                    Date = log.Date,
+                    StartTime = log.StartTime,
+                    EndTime = log.EndTime,
+                    BreakDurationMinutes = log.BreakDurationMinutes,
+                    RegularHours = breakdowns[log].RegularHours,
+                    OvertimeHours = breakdowns[log].OvertimeHours
+                });
+            })
+            .OrderBy(row => row.Date)
+            .ThenBy(row => row.StartTime)
+            .ThenBy(row => row.EmployeeName)
+            .ToList();
+
+        return View(new DepartmentWorkingHoursViewModel
+        {
+            DepartmentName = departmentName,
+            Year = selectedYear,
+            Month = selectedMonth,
+            ReportingPeriod = monthStart.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy"),
+            TotalRegularHours = rows.Sum(row => row.RegularHours),
+            TotalOvertimeHours = rows.Sum(row => row.OvertimeHours),
+            WorkLogs = rows
+        });
     }
 
     [HttpGet]
@@ -144,10 +236,29 @@ public class EmployeesController(
             return Forbid();
         }
 
-        var export = await payrollCsvExportService.CreateDepartmentExportAsync(
-            manager.DepartmentId,
-            HttpContext.RequestAborted);
-        return File(export.Content, "text/csv", export.FileName);
+        try
+        {
+            var export = await payrollCsvExportService.CreateDepartmentExportAsync(
+                manager.DepartmentId,
+                HttpContext.RequestAborted);
+            return File(
+                export.Content,
+                "text/csv; charset=utf-8",
+                export.FileName);
+        }
+        catch (Exception exception) when (
+            exception is not OperationCanceledException ||
+            !HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            logger.LogError(
+                exception,
+                "Could not export payroll for department {DepartmentId}.",
+                manager.DepartmentId);
+            return Problem(
+                statusCode: StatusCodes.Status500InternalServerError,
+                title: "Payroll export failed",
+                detail: "The payroll file could not be generated. Please try again.");
+        }
     }
 
     [HttpGet]

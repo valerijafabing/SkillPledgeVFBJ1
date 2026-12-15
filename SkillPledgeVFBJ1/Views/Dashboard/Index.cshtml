@@ -17,33 +17,16 @@
         <div>
             @if (Model.SeasonalGreeting is not null)
             {
-                <section class="wp-seasonal-banner" aria-labelledby="seasonal-greeting">
-                    <div class="wp-seasonal-banner-copy">
-                        <p class="wp-seasonal-kicker">Your workspace · @Model.Employee.DepartmentName</p>
-                        <h1 id="seasonal-greeting">@Model.SeasonalGreeting</h1>
-                        <p class="wp-seasonal-support">@Model.SeasonalSupportingText</p>
-                        <a asp-action="YourYear" class="wp-seasonal-year-link">
-                            Explore your year at SkillPledge
-                            <span aria-hidden="true">→</span>
-                        </a>
-                    </div>
-                    <div class="wp-seasonal-snow" aria-hidden="true">
-                        <span class="wp-seasonal-snowflake"></span>
-                        <span class="wp-seasonal-snowflake"></span>
-                        <span class="wp-seasonal-snowflake"></span>
-                        <span class="wp-seasonal-snowflake"></span>
-                        <span class="wp-seasonal-snowflake"></span>
-                    </div>
-                    <svg class="wp-seasonal-sprig" viewBox="0 0 80 80" aria-hidden="true">
-                        <path d="M12 68C32 55 45 39 61 12M26 57l-2-14m2 14 14-1M38 43l-2-14m2 14 14-2M50 29l-1-12m1 12 12-2" />
-                    </svg>
-                </section>
+                <partial name="_SeasonalGreeting" model="Model.SeasonalGreeting" />
             }
-            <div class="wp-regular-dashboard-greeting">
-                <p class="wp-dashboard-kicker">Your workspace · @Model.Employee.DepartmentName</p>
-                <h1>@Model.Greeting, @Model.Employee.FirstName!</h1>
-                <p class="text-muted mb-0">Here's your work overview.</p>
-            </div>
+            else
+            {
+                <div class="wp-regular-dashboard-greeting">
+                    <p class="wp-dashboard-kicker">Your workspace · @Model.Employee.DepartmentName</p>
+                    <h1>@Model.Greeting, @Model.Employee.FirstName!</h1>
+                    <p class="text-muted mb-0">Here's your work overview.</p>
+                </div>
+            }
         </div>
         <div class="wp-employee-hero-meta">
             <a asp-controller="DashboardPreferences" asp-action="Index" class="btn btn-outline-secondary btn-sm">

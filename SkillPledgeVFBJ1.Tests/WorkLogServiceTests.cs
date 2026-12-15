@@ -121,7 +121,7 @@ public class WorkLogServiceTests
     }
 
     [Fact]
-    public async Task Clock_out_rejects_overnight_shifts_without_clearing_active_state()
+    public async Task Clock_out_splits_overnight_shifts_and_subtracts_the_break()
     {
         var options = CreateOptions();
         var localStart = new DateTime(2026, 12, 13, 23, 30, 0, DateTimeKind.Unspecified);
@@ -134,9 +134,42 @@ public class WorkLogServiceTests
         await using var context = new ApplicationDbContext(options);
         var service = CreateService(context, ToUtc(localEnd));
 
-        Assert.Equal(ClockOutResult.DifferentLocalDay, await service.ClockOutAsync(1, 0));
-        Assert.True(await context.ActiveShifts.AnyAsync());
-        Assert.Empty(await context.WorkLogs.ToListAsync());
+        Assert.Equal(ClockOutResult.Saved, await service.ClockOutAsync(1, 15));
+
+        var workLogs = await context.WorkLogs.OrderBy(log => log.Date).ToListAsync();
+        Assert.Equal(2, workLogs.Count);
+        Assert.Equal(new DateOnly(2026, 12, 13), workLogs[0].Date);
+        Assert.Equal(new TimeOnly(23, 30), workLogs[0].StartTime);
+        Assert.Equal(TimeOnly.MaxValue, workLogs[0].EndTime);
+        Assert.Equal(15, workLogs[0].BreakDurationMinutes);
+        Assert.Equal(new DateOnly(2026, 12, 14), workLogs[1].Date);
+        Assert.Equal(TimeOnly.MinValue, workLogs[1].StartTime);
+        Assert.Equal(new TimeOnly(0, 30), workLogs[1].EndTime);
+        Assert.Equal(0, workLogs[1].BreakDurationMinutes);
+        Assert.Equal(0.75, workLogs.Sum(log => log.CalculateDurationHours()), 3);
+        Assert.False(await context.ActiveShifts.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Clock_out_caps_shifts_over_24_hours_and_clears_active_state()
+    {
+        var options = CreateOptions();
+        var localStart = new DateTime(2026, 12, 13, 8, 0, 0, DateTimeKind.Unspecified);
+        var localEnd = localStart.AddHours(30);
+        await SeedActiveShiftAsync(options, 1, ToUtc(localStart));
+
+        await using var context = new ApplicationDbContext(options);
+        var service = CreateService(context, ToUtc(localEnd));
+
+        Assert.Equal(
+            ClockOutResult.SavedWithDurationCap,
+            await service.ClockOutAsync(1, 60));
+
+        var workLogs = await context.WorkLogs.OrderBy(log => log.Date).ToListAsync();
+        Assert.Equal(2, workLogs.Count);
+        Assert.Equal(60, workLogs.Sum(log => log.BreakDurationMinutes));
+        Assert.Equal(23, workLogs.Sum(log => log.CalculateDurationHours()), 3);
+        Assert.False(await context.ActiveShifts.AnyAsync());
     }
 
     private static DbContextOptions<ApplicationDbContext> CreateOptions() =>

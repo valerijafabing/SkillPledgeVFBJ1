@@ -90,42 +90,49 @@ public sealed class PayrollCsvExportService(
             .Select(user => user.Id)
             .ToHashSet(StringComparer.Ordinal);
 
-        var csv = new StringBuilder();
-        csv.AppendLine(
-            "OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays");
-
-        foreach (var employeeRow in employees)
+        var content = new MemoryStream();
+        await using (var writer = new StreamWriter(
+            content,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            bufferSize: 1024,
+            leaveOpen: true))
         {
-            var employee = new Employee
+            await writer.WriteLineAsync(
+                "OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays");
+
+            foreach (var employeeRow in employees)
             {
-                TotalVacationDays = employeeRow.TotalVacationDays,
-                WorkLogs = workLogsByEmployee.GetValueOrDefault(employeeRow.Id) ?? [],
-                LeaveRequests = leaveRequestsByEmployee.GetValueOrDefault(employeeRow.Id) ?? []
-            };
-            var totalWorkedHours = employee.CalculateTotalWorkedHours();
-            var overtimeHours = employee.CalculateTotalOvertimeHours(
-                monthStart,
-                nextMonthStart.AddDays(-1));
-            var fields = new[]
-            {
-                employeeRow.Oib,
-                employeeRow.FirstName,
-                employeeRow.LastName,
-                employeeRow.DepartmentName,
-                managerUserIds.Contains(employeeRow.UserId) ? "Manager" : "Employee",
-                totalWorkedHours.ToString("0.##", CultureInfo.InvariantCulture),
-                (totalWorkedHours - overtimeHours).ToString("0.##", CultureInfo.InvariantCulture),
-                overtimeHours.ToString("0.##", CultureInfo.InvariantCulture),
-                employeeRow.TotalVacationDays.ToString(CultureInfo.InvariantCulture),
-                employee.CalculateRemainingVacationDays(reportDate.Year)
-                    .ToString(CultureInfo.InvariantCulture)
-            };
-            csv.AppendLine(string.Join(",", fields.Select(EscapeCsvField)));
+                cancellationToken.ThrowIfCancellationRequested();
+                var employee = new Employee
+                {
+                    TotalVacationDays = employeeRow.TotalVacationDays,
+                    WorkLogs = workLogsByEmployee.GetValueOrDefault(employeeRow.Id) ?? [],
+                    LeaveRequests = leaveRequestsByEmployee.GetValueOrDefault(employeeRow.Id) ?? []
+                };
+                var totalWorkedHours = employee.CalculateTotalWorkedHours();
+                var overtimeHours = employee.CalculateTotalOvertimeHours(
+                    monthStart,
+                    nextMonthStart.AddDays(-1));
+                var fields = new[]
+                {
+                    employeeRow.Oib,
+                    employeeRow.FirstName,
+                    employeeRow.LastName,
+                    employeeRow.DepartmentName,
+                    managerUserIds.Contains(employeeRow.UserId) ? "Manager" : "Employee",
+                    totalWorkedHours.ToString("0.##", CultureInfo.InvariantCulture),
+                    (totalWorkedHours - overtimeHours).ToString("0.##", CultureInfo.InvariantCulture),
+                    overtimeHours.ToString("0.##", CultureInfo.InvariantCulture),
+                    employeeRow.TotalVacationDays.ToString(CultureInfo.InvariantCulture),
+                    employee.CalculateRemainingVacationDays(reportDate.Year)
+                        .ToString(CultureInfo.InvariantCulture)
+                };
+                await writer.WriteLineAsync(
+                    string.Join(",", fields.Select(EscapeCsvField)));
+            }
         }
 
-        var content = Encoding.UTF8.GetPreamble()
-            .Concat(Encoding.UTF8.GetBytes(csv.ToString()))
-            .ToArray();
+        content.Position = 0;
         return new PayrollCsvExport(
             content,
             $"WorkPulse_Payroll_{reportDate:yyyy_MM}.csv");
