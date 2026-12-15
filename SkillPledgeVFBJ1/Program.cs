@@ -10,9 +10,7 @@ WorkPulseRules.ConfigureStandardDailyHours(
     builder.Configuration.GetValue<double?>("WorkPulse:StandardDailyHours") ?? 8.0);
 
 // Add services to the container.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+builder.Services.AddWorkPulseDatabase(builder.Configuration);
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOptions<SeasonalThemeOptions>()
@@ -45,7 +43,23 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    await DbSeeder.SeedAsync(app.Services);
+    if (string.Equals(
+            builder.Configuration["Database:Provider"],
+            "PostgreSql",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        using var developmentScope = app.Services.CreateScope();
+        await DbSeeder.SeedDevelopmentDataAsync(developmentScope.ServiceProvider);
+    }
+    else
+    {
+        await DbSeeder.SeedAsync(app.Services);
+    }
+}
+
+using (var scope = app.Services.CreateScope())
+{
+    await DbSeeder.SeedConfiguredAccountsAsync(scope.ServiceProvider);
 }
 
 // Configure the HTTP request pipeline.

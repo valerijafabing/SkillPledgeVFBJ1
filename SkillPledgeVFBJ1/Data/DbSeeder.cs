@@ -39,16 +39,22 @@ public static class DbSeeder
         var context = serviceProvider.GetRequiredService<ApplicationDbContext>();
 
         await context.Database.MigrateAsync();
-        await EnsureDevelopmentDepartmentAsync(context);
+        await SeedDevelopmentDataAsync(serviceProvider);
+    }
+
+    public static async Task SeedDevelopmentDataAsync(IServiceProvider scopedServices)
+    {
+        var context = scopedServices.GetRequiredService<ApplicationDbContext>();
+        await EnsureDemoDepartmentAsync(context);
         await EnsureLeaveTypeAsync(context, "Paid Annual Vacation", deductsFromVacation: true);
         await EnsureLeaveTypeAsync(context, "Sick Leave", deductsFromVacation: false);
         await EnsureLeaveTypeAsync(context, "Paid Personal Leave", deductsFromVacation: false);
         await EnsureLeaveTypeAsync(context, "Unpaid Leave", deductsFromVacation: false);
         await EnsureDevelopmentAccountsAsync(
             context,
-            serviceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
-            serviceProvider.GetRequiredService<UserManager<IdentityUser>>(),
-            serviceProvider.GetRequiredService<IConfiguration>());
+            scopedServices.GetRequiredService<RoleManager<IdentityRole>>(),
+            scopedServices.GetRequiredService<UserManager<IdentityUser>>(),
+            scopedServices.GetRequiredService<IConfiguration>());
     }
 
     public static async Task SeedDevelopmentAccountsAsync(IServiceProvider services)
@@ -60,6 +66,51 @@ public static class DbSeeder
             serviceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
             serviceProvider.GetRequiredService<UserManager<IdentityUser>>(),
             serviceProvider.GetRequiredService<IConfiguration>());
+    }
+
+    public static async Task SeedConfiguredAccountsAsync(IServiceProvider scopedServices)
+    {
+        var configuration = scopedServices.GetRequiredService<IConfiguration>();
+        var managerPassword = GetRequiredPassword(configuration, "DemoAccounts:ManagerPassword");
+        var employeePassword = GetRequiredPassword(configuration, "DemoAccounts:EmployeePassword");
+        var context = scopedServices.GetRequiredService<ApplicationDbContext>();
+        var roleManager = scopedServices.GetRequiredService<RoleManager<IdentityRole>>();
+        var userManager = scopedServices.GetRequiredService<UserManager<IdentityUser>>();
+
+        await EnsureRoleAsync(roleManager, "Manager");
+        await EnsureRoleAsync(roleManager, "Employee");
+
+        var manager = await EnsureProvisionedAccountAsync(
+            userManager,
+            ManagerEmail,
+            "Manager",
+            managerPassword);
+        var employee = await EnsureProvisionedAccountAsync(
+            userManager,
+            EmployeeEmail,
+            "Employee",
+            employeePassword);
+
+        var managerProfile = await FindDevelopmentProfileAsync(context, manager);
+        var employeeProfile = await FindDevelopmentProfileAsync(context, employee);
+        var department = managerProfile?.Department ??
+            employeeProfile?.Department ??
+            await EnsureDemoDepartmentAsync(context);
+
+        await EnsureDemoProfileAsync(
+            context,
+            manager,
+            managerProfile,
+            "Janja",
+            "Katic",
+            department);
+        await EnsureDemoProfileAsync(
+            context,
+            employee,
+            employeeProfile,
+            "Eugen",
+            "Kovac",
+            department);
     }
 
     private static async Task EnsureDevelopmentAccountsAsync(
@@ -101,7 +152,7 @@ public static class DbSeeder
         var employeeProfile = await FindDevelopmentProfileAsync(context, employee);
         var department = managerProfile?.Department ??
             employeeProfile?.Department ??
-            await EnsureDevelopmentDepartmentAsync(context);
+            await EnsureDemoDepartmentAsync(context);
 
         await EnsureDevelopmentProfileAsync(
             context,
@@ -125,7 +176,7 @@ public static class DbSeeder
         if (string.IsNullOrWhiteSpace(password))
         {
             throw new InvalidOperationException(
-                $"Configure {key} in .NET User Secrets before starting the Development database seeder.");
+                $"Configure {key} in .NET User Secrets for Development or in the deployed app's environment settings before startup.");
         }
 
         return password;
@@ -147,7 +198,7 @@ public static class DbSeeder
         }
     }
 
-    private static async Task<Department> EnsureDevelopmentDepartmentAsync(
+    private static async Task<Department> EnsureDemoDepartmentAsync(
         ApplicationDbContext context)
     {
         var department = await context.Departments
@@ -161,12 +212,11 @@ public static class DbSeeder
             };
             context.Departments.Add(department);
         }
-        else
+        if (context.Entry(department).State == EntityState.Added)
         {
-            department.Code = "DEMO";
+            await context.SaveChangesAsync();
         }
 
-        await context.SaveChangesAsync();
         return department;
     }
 
@@ -225,52 +275,11 @@ public static class DbSeeder
             }
         }
 
-        if (!string.Equals(user.UserName, email, StringComparison.Ordinal))
-        {
-            EnsureSucceeded(
-                await userManager.SetUserNameAsync(user, email),
-                $"setting the username for development account '{email}'");
-        }
-
-        if (!string.Equals(user.Email, email, StringComparison.Ordinal))
-        {
-            EnsureSucceeded(
-                await userManager.SetEmailAsync(user, email),
-                $"setting the email for development account '{email}'");
-        }
-
-        if (!user.EmailConfirmed)
-        {
-            user.EmailConfirmed = true;
-            EnsureSucceeded(
-                await userManager.UpdateAsync(user),
-                $"confirming development account '{email}'");
-        }
-
-        if (await userManager.HasPasswordAsync(user))
-        {
-            if (!await userManager.CheckPasswordAsync(user, password))
-            {
-                EnsureSucceeded(
-                    await userManager.RemovePasswordAsync(user),
-                    $"replacing the password for development account '{email}'");
-                EnsureSucceeded(
-                    await userManager.AddPasswordAsync(user, password),
-                    $"setting the password for development account '{email}'");
-            }
-        }
-        else
-        {
-            EnsureSucceeded(
-                await userManager.AddPasswordAsync(user, password),
-                $"setting the password for development account '{email}'");
-        }
-
         if (!await userManager.IsInRoleAsync(user, role))
         {
             EnsureSucceeded(
                 await userManager.AddToRoleAsync(user, role),
-                $"adding development account '{email}' to role '{role}'");
+                $"adding account '{email}' to role '{role}'");
         }
 
         return user;
@@ -381,6 +390,32 @@ public static class DbSeeder
             .Include(profile => profile.Department)
             .SingleOrDefaultAsync(profile => profile.UserId == user.Id);
 
+    private static async Task EnsureDemoProfileAsync(
+        ApplicationDbContext context,
+        IdentityUser user,
+        Employee? profile,
+        string firstName,
+        string lastName,
+        Department department)
+    {
+        if (profile is not null)
+        {
+            return;
+        }
+
+        profile = new Employee
+        {
+            UserId = user.Id,
+            OIB = await CreateDevelopmentOibAsync(context, user.Email!),
+            FirstName = firstName,
+            LastName = lastName,
+            DepartmentId = department.Id,
+            TotalVacationDays = 20
+        };
+        context.Employees.Add(profile);
+        await context.SaveChangesAsync();
+    }
+
     private static async Task EnsureDevelopmentProfileAsync(
         ApplicationDbContext context,
         IdentityUser user,
@@ -429,7 +464,7 @@ public static class DbSeeder
         }
 
         throw new InvalidOperationException(
-            "Could not allocate a unique 11-digit synthetic OIB for a Development demo profile.");
+            "Could not allocate a unique 11-digit synthetic OIB for a demo profile.");
     }
 
     private static void EnsureSucceeded(IdentityResult result, string operation)

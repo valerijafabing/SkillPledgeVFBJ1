@@ -48,7 +48,7 @@ public class SqlServerWorkflowRegressionTests
     }
 
     [Fact]
-    public async Task Development_accounts_use_requested_names_and_reset_configured_passwords()
+    public async Task Development_accounts_create_missing_users_and_preserve_existing_users()
     {
         var connectionString = GetTestConnectionString();
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -116,10 +116,10 @@ public class SqlServerWorkflowRegressionTests
             Assert.NotNull(manager);
             Assert.NotNull(employee);
             Assert.True(await userManager.CheckPasswordAsync(manager, managerPassword));
-            Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
+            Assert.False(await userManager.HasPasswordAsync(employee));
             Assert.True(await userManager.IsInRoleAsync(manager, "Manager"));
             Assert.True(await userManager.IsInRoleAsync(employee, "Employee"));
-            Assert.True(employee.EmailConfirmed);
+            Assert.False(employee.EmailConfirmed);
 
             var managerDashboardController = new HomeController(
                 context,
@@ -193,8 +193,8 @@ public class SqlServerWorkflowRegressionTests
             await context.Entry(manager).ReloadAsync();
             await context.Entry(managerProfile).ReloadAsync();
 
-            Assert.False(await userManager.CheckPasswordAsync(manager, managerPassword));
-            Assert.True(await userManager.CheckPasswordAsync(manager, "ChangedTestPass8!"));
+            Assert.True(await userManager.CheckPasswordAsync(manager, managerPassword));
+            Assert.False(await userManager.CheckPasswordAsync(manager, "ChangedTestPass8!"));
             Assert.Equal(
                 "Janja",
                 await context.Employees
@@ -205,6 +205,126 @@ public class SqlServerWorkflowRegressionTests
         finally
         {
             await using var cleanupContext = new ApplicationDbContext(options);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Startup_seeding_creates_missing_accounts_and_repairs_roles_without_overwriting_existing_users()
+    {
+        var connectionString = GetTestConnectionString();
+        const string existingPassword = "ExistingManagerPass9!";
+        const string managerPassword = "ManagerTestPass9!";
+        const string employeePassword = "EmployeeTestPass9!";
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DemoAccounts:ManagerPassword"] = managerPassword,
+                ["DemoAccounts:EmployeePassword"] = employeePassword
+            })
+            .Build();
+
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddDbContext<ApplicationDbContext>(dbOptions =>
+                dbOptions.UseSqlServer(connectionString));
+            services.AddDefaultIdentity<IdentityUser>()
+                .AddRoles<IdentityRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddUserValidator<AllowedAccountEmailUserValidator>();
+            using var provider = services.BuildServiceProvider();
+
+            IdentityUser existingManager;
+            using (var setupScope = provider.CreateScope())
+            {
+                var context = setupScope.ServiceProvider
+                    .GetRequiredService<ApplicationDbContext>();
+                await context.Database.EnsureCreatedAsync();
+                var userManager = setupScope.ServiceProvider
+                    .GetRequiredService<UserManager<IdentityUser>>();
+                existingManager = new IdentityUser
+                {
+                    UserName = "existing-manager",
+                    Email = DemoAccountEmailPolicy.ManagerEmail,
+                    EmailConfirmed = false
+                };
+                var createResult = await userManager.CreateAsync(existingManager, existingPassword);
+                Assert.True(
+                    createResult.Succeeded,
+                    string.Join("; ", createResult.Errors.Select(error => error.Description)));
+            }
+
+            using (var scope = provider.CreateScope())
+            {
+                await DbSeeder.SeedConfiguredAccountsAsync(scope.ServiceProvider);
+            }
+
+            using (var verifyScope = provider.CreateScope())
+            {
+                var serviceProvider = verifyScope.ServiceProvider;
+                var userManager = serviceProvider.GetRequiredService<UserManager<IdentityUser>>();
+                var context = serviceProvider.GetRequiredService<ApplicationDbContext>();
+                var manager = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.ManagerEmail);
+                var employee = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.EmployeeEmail);
+
+                Assert.NotNull(manager);
+                Assert.NotNull(employee);
+                Assert.Equal(existingManager.Id, manager.Id);
+                Assert.Equal("existing-manager", manager.UserName);
+                Assert.False(manager.EmailConfirmed);
+                Assert.True(await userManager.CheckPasswordAsync(manager, existingPassword));
+                Assert.True(await userManager.IsInRoleAsync(manager, "Manager"));
+                Assert.True(employee.EmailConfirmed);
+                Assert.Equal(employee.Email, employee.UserName);
+                Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
+                Assert.True(await userManager.IsInRoleAsync(employee, "Employee"));
+                Assert.Equal(2, await context.Employees.CountAsync());
+
+                var managerProfile = await context.Employees
+                    .SingleAsync(profile => profile.UserId == manager.Id);
+                managerProfile.FirstName = "Keep";
+                await context.SaveChangesAsync();
+                Assert.True((await userManager.RemoveFromRoleAsync(manager, "Manager")).Succeeded);
+            }
+
+            configuration["DemoAccounts:ManagerPassword"] = "ChangedManagerPass8!";
+            configuration["DemoAccounts:EmployeePassword"] = "ChangedEmployeePass8!";
+            using (var scope = provider.CreateScope())
+            {
+                await DbSeeder.SeedConfiguredAccountsAsync(scope.ServiceProvider);
+            }
+
+            using (var verifyScope = provider.CreateScope())
+            {
+                var serviceProvider = verifyScope.ServiceProvider;
+                var userManager = serviceProvider.GetRequiredService<UserManager<IdentityUser>>();
+                var context = serviceProvider.GetRequiredService<ApplicationDbContext>();
+                var manager = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.ManagerEmail);
+                var employee = await userManager.FindByEmailAsync(DemoAccountEmailPolicy.EmployeeEmail);
+
+                Assert.NotNull(manager);
+                Assert.NotNull(employee);
+                Assert.True(await userManager.CheckPasswordAsync(manager, existingPassword));
+                Assert.True(await userManager.IsInRoleAsync(manager, "Manager"));
+                Assert.True(await userManager.CheckPasswordAsync(employee, employeePassword));
+                Assert.False(await userManager.CheckPasswordAsync(employee, "ChangedEmployeePass8!"));
+                Assert.Equal(
+                    "Keep",
+                    await context.Employees
+                        .Where(profile => profile.UserId == manager.Id)
+                        .Select(profile => profile.FirstName)
+                        .SingleAsync());
+            }
+        }
+        finally
+        {
+            await using var cleanupContext = new ApplicationDbContext(
+                new DbContextOptionsBuilder<ApplicationDbContext>()
+                    .UseSqlServer(connectionString)
+                    .Options);
             await cleanupContext.Database.EnsureDeletedAsync();
         }
     }

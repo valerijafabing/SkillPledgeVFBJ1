@@ -5,8 +5,18 @@ using SkillPledgeVFBJ1.Models;
 
 namespace SkillPledgeVFBJ1.Data
 {
-    public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<IdentityUser>(options)
+    public class ApplicationDbContext : IdentityDbContext<IdentityUser>
     {
+        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+            : base(options)
+        {
+        }
+
+        protected ApplicationDbContext(DbContextOptions options)
+            : base(options)
+        {
+        }
+
         public DbSet<Employee> Employees => Set<Employee>();
         public DbSet<Department> Departments => Set<Department>();
         public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
