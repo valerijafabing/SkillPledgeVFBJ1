@@ -19,9 +19,9 @@ dotnet run
 
 The `http` and `https` launch profiles set `ASPNETCORE_ENVIRONMENT=Development`; the app migrates the database and seeds demo data at startup only in Development. Open the URL printed by `dotnet run` (the configured profiles use `http://localhost:5119` and `https://localhost:7001`).
 
-On a fresh or reset Development database, the seeder creates these passwordless, unconfirmed sample identities:
+On a fresh or reset Development database, the seeder creates these sample identities to own the demo employee records:
 
-| Account | Role | Seeded profile |
+| Seed identity (not a sign-in) | Role | Seeded profile |
 |---|---|---|---|
 | `maja.kovac@workpulse.test` | Manager | Maja Kovač, Software Engineering, 26 vacation days |
 | `luka.babic@workpulse.test` | Employee | Luka Babić, Software Engineering, 22 vacation days |
@@ -29,7 +29,7 @@ On a fresh or reset Development database, the seeder creates these passwordless,
 | `ivan.maric@workpulse.test` | Manager | Ivan Marić, Finance & HR, 25 vacation days |
 | `petra.novak@workpulse.test` | Employee | Petra Novak, Product & Design, 20 vacation days |
 
-The seed identities intentionally have no shared/default password and cannot sign in until activated. Public self-registration is disabled. A manager creates employee profiles and receives a relative Identity setup path; combine it with the application's HTTPS base URL and deliver it over a secure channel. No email sender or manager bootstrap workflow is configured; a deployment operator must securely provision the first confirmed Manager account before interactive manager workflows are available. Seed dates are fixed; if leave dates are in the past when testing, prepare equivalent future-dated data.
+These are sample-data owners, not usable login accounts: the seeder creates them without a password hash and with `EmailConfirmed` set to `false`, while Identity requires confirmed accounts. The seeder does not issue setup links for them, and public self-registration is disabled. A manager-created employee instead receives a one-time Identity setup URL; combine it with the application's HTTPS base URL and deliver it over a secure channel. No email sender or manager bootstrap workflow is configured, so a deployment operator must securely provision the first confirmed Manager account before manager workflows can be used. The `@workplus.local` accounts are not defined by this demo seeder; the deployed database and its account/role/profile provisioning must be configured separately. Seed dates are fixed; if leave dates are in the past when testing, prepare equivalent future-dated data.
 
 To reset the demo database, stop the app, then from the repository root run:
 

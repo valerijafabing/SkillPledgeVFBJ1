@@ -127,6 +127,7 @@ public class SqlServerWorkflowRegressionTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseSqlServer(connectionString)
             .Options;
+        string managerUserId;
 
         try
         {
@@ -149,6 +150,7 @@ public class SqlServerWorkflowRegressionTests
                 Assert.True((await roleManager.CreateAsync(new IdentityRole("Manager"))).Succeeded);
                 var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
                 var managerUser = await CreateUserAsync(userManager, "review-manager");
+                managerUserId = managerUser.Id;
                 Assert.True((await userManager.AddToRoleAsync(managerUser, "Manager")).Succeeded);
                 var firstUser = await CreateUserAsync(userManager, "review-first");
                 var secondUser = await CreateUserAsync(userManager, "review-second");
@@ -213,6 +215,10 @@ public class SqlServerWorkflowRegressionTests
             Assert.Equal(2, reviewedRequests.Count);
             Assert.Equal(LeaveStatus.Approved, reviewedRequests[0].Status);
             Assert.Equal(LeaveStatus.Rejected, reviewedRequests[1].Status);
+            Assert.Equal(managerUserId, reviewedRequests[0].ReviewedByUserId);
+            Assert.NotNull(reviewedRequests[0].ReviewedAt);
+            Assert.Equal(managerUserId, reviewedRequests[1].ReviewedByUserId);
+            Assert.NotNull(reviewedRequests[1].ReviewedAt);
             Assert.Equal("Please choose different dates.", reviewedRequests[1].RejectionReason);
         }
         finally
