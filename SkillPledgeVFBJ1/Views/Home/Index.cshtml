@@ -1,15 +1,29 @@
 @model SkillPledgeVFBJ1.ViewModels.ManagerDashboardViewModel
+@inject SkillPledgeVFBJ1.Services.SeasonalThemeAvailability SeasonalThemeAvailability
 @{
     ViewData["Title"] = "Manager command centre";
     var invariantCulture = System.Globalization.CultureInfo.InvariantCulture;
+    var seasonalGreeting = new SkillPledgeVFBJ1.ViewModels.SeasonalGreetingViewModel
+    {
+        FirstName = Model.ManagerFirstName,
+        Kicker = $"{Model.DepartmentName} · Manager workspace",
+        SupportingText = "Here's what's happening across your team."
+    };
 }
 
 <div class="wp-dashboard wp-manager-dashboard">
     <header class="wp-dashboard-hero wp-page-header wp-manager-hero">
         <div>
-            <p class="wp-dashboard-kicker">@Model.DepartmentName · Manager workspace</p>
-            <h1>@Model.Greeting, @Model.ManagerFirstName.</h1>
-            <p class="text-muted mb-0">Here's what's happening across your team.</p>
+            @if (SeasonalThemeAvailability.IsAvailableNow)
+            {
+                <partial name="_SeasonalGreeting" model="seasonalGreeting" />
+            }
+            else
+            {
+                <p class="wp-dashboard-kicker">@Model.DepartmentName · Manager workspace</p>
+                <h1>@Model.Greeting, @Model.ManagerFirstName.</h1>
+                <p class="text-muted mb-0">Here's what's happening across your team.</p>
+            }
         </div>
         <div class="wp-manager-hero-actions">
             <div class="wp-employee-hero-meta">
@@ -133,18 +147,18 @@
                                   asp-action="Reject"
                                   method="post"
                                   class="wp-reject-form"
-                                  data-confirm="Reject this leave request?">
+                                  data-confirm="Deny this leave request?">
                                 <input type="hidden" name="Id" value="@approval.Id" />
-                                <label class="visually-hidden" for="rejection-reason-@approval.Id">Rejection reason</label>
+                                <label class="visually-hidden" for="rejection-reason-@approval.Id">Reason for denial</label>
                                 <input id="rejection-reason-@approval.Id"
                                        type="text"
                                        name="RejectionReason"
                                        maxlength="300"
                                        required
-                                       aria-label="Rejection reason for @approval.Employee.FirstName @approval.Employee.LastName"
-                                       placeholder="Reason for rejection"
+                                       aria-label="Reason for denying @approval.Employee.FirstName @approval.Employee.LastName"
+                                       placeholder="Reason for denial"
                                        class="form-control" />
-                                <button type="submit" class="btn btn-outline-danger">Reject</button>
+                                <button type="submit" class="btn btn-outline-danger">Deny</button>
                             </form>
                         </div>
                     </article>

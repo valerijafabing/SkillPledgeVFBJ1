@@ -7,4 +7,4 @@ public interface IPayrollCsvExportService
         CancellationToken cancellationToken = default);
 }
 
-public sealed record PayrollCsvExport(byte[] Content, string FileName);
+public sealed record PayrollCsvExport(Stream Content, string FileName);

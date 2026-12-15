@@ -20,6 +20,19 @@ namespace SkillPledgeVFBJ1.Data
         {
             base.OnModelCreating(builder);
 
+            builder.Entity<IdentityUserLogin<string>>()
+                .Property(login => login.LoginProvider)
+                .HasMaxLength(128);
+            builder.Entity<IdentityUserLogin<string>>()
+                .Property(login => login.ProviderKey)
+                .HasMaxLength(128);
+            builder.Entity<IdentityUserToken<string>>()
+                .Property(token => token.LoginProvider)
+                .HasMaxLength(128);
+            builder.Entity<IdentityUserToken<string>>()
+                .Property(token => token.Name)
+                .HasMaxLength(128);
+
             builder.Entity<Employee>()
                 .HasIndex(employee => employee.UserId)
                 .IsUnique();

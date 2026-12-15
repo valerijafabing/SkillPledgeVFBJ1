@@ -13,10 +13,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SkillPledgeVFBJ1.Controllers;
 using SkillPledgeVFBJ1.Areas.Identity.Pages.Account;
 using SkillPledgeVFBJ1.Data;
+using SkillPledgeVFBJ1.Helpers;
 using SkillPledgeVFBJ1.Models;
 using SkillPledgeVFBJ1.Services;
 using SkillPledgeVFBJ1.ViewModels;
@@ -277,15 +279,16 @@ public class AuthorizationRegressionTests
         await using var fixture = await AuthFixture.CreateAsync();
         var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
 
-        var result = Assert.IsType<FileContentResult>(await controller.ExportPayrollCsv());
-        Assert.Equal("text/csv", result.ContentType);
+        var result = Assert.IsType<FileStreamResult>(await controller.ExportPayrollCsv());
+        Assert.Equal("text/csv; charset=utf-8", result.ContentType);
         Assert.Matches(@"^WorkPulse_Payroll_\d{4}_\d{2}\.csv$", result.FileDownloadName);
+        var fileContents = Assert.IsType<MemoryStream>(result.FileStream).ToArray();
         Assert.Equal(
             Encoding.UTF8.GetPreamble(),
-            result.FileContents[..Encoding.UTF8.GetPreamble().Length]);
+            fileContents[..Encoding.UTF8.GetPreamble().Length]);
         var csv = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
-            .GetString(result.FileContents, Encoding.UTF8.GetPreamble().Length,
-                result.FileContents.Length - Encoding.UTF8.GetPreamble().Length);
+            .GetString(fileContents, Encoding.UTF8.GetPreamble().Length,
+                fileContents.Length - Encoding.UTF8.GetPreamble().Length);
         var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(
             "OIB,FirstName,LastName,Department,Role,TotalWorkedHours,RegularHours,OvertimeHours,TotalVacationDays,RemainingVacationDays",
@@ -293,6 +296,67 @@ public class AuthorizationRegressionTests
         Assert.Contains(rows, row =>
             row.StartsWith($"{fixture.Employee.OIB},Sample,Employee,Engineering,Employee,", StringComparison.Ordinal));
         Assert.DoesNotContain(fixture.OtherEmployee.OIB, csv);
+    }
+
+    [Fact]
+    public async Task Manager_payroll_export_returns_a_safe_server_error_when_generation_fails()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateEmployeesController(
+            fixture.ManagerUser,
+            new FailingPayrollCsvExportService());
+
+        var result = Assert.IsType<ObjectResult>(await controller.ExportPayrollCsv());
+        var problem = Assert.IsType<ProblemDetails>(result.Value);
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, result.StatusCode);
+        Assert.Equal(
+            "The payroll file could not be generated. Please try again.",
+            problem.Detail);
+        Assert.DoesNotContain("database secret", problem.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Manager_working_hours_are_scoped_to_the_managers_department()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        fixture.Context.WorkLogs.Add(new WorkLog
+        {
+            EmployeeId = fixture.Employee.Id,
+            Date = today,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(17, 0),
+            BreakDurationMinutes = 60
+        });
+        await fixture.Context.SaveChangesAsync();
+
+        var controller = fixture.CreateEmployeesController(fixture.ManagerUser);
+        var result = Assert.IsType<ViewResult>(await controller.WorkingHours());
+        var model = Assert.IsType<DepartmentWorkingHoursViewModel>(result.Model);
+
+        var log = Assert.Single(model.WorkLogs);
+        Assert.Equal("Sample Employee", log.EmployeeName);
+        Assert.Equal(7, log.RegularHours);
+        Assert.Equal(0, log.OvertimeHours);
+        Assert.Equal(7, model.TotalRegularHours);
+        Assert.Equal(0, model.TotalOvertimeHours);
+    }
+
+    [Fact]
+    public async Task Employee_working_hours_redirect_to_their_own_timesheet()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var controller = fixture.CreateDashboardController(fixture.EmployeeUser);
+
+        var result = Assert.IsType<RedirectToActionResult>(
+            await controller.WorkingHours(year: 2026, month: 4));
+
+        Assert.Equal("Timesheet", result.ActionName);
+        Assert.Equal("Employees", result.ControllerName);
+        Assert.Equal(fixture.Employee.Id, result.RouteValues!["id"]);
+        Assert.Equal(2026, result.RouteValues["year"]);
+        Assert.Equal(4, result.RouteValues["month"]);
     }
 
     [Fact]
@@ -429,8 +493,11 @@ public class AuthorizationRegressionTests
         var result = Assert.IsType<ViewResult>(await controller.Index());
         var model = Assert.IsType<DashboardViewModel>(result.Model);
 
-        Assert.Equal("Season's greetings, Sample.", model.SeasonalGreeting);
-        Assert.Equal("Here's your December overview.", model.SeasonalSupportingText);
+        Assert.NotNull(model.SeasonalGreeting);
+        Assert.Equal(
+            "Merry Christmas & Happy Holidays, Sample.",
+            SeasonalGreetingText.ForName(model.SeasonalGreeting.FirstName));
+        Assert.Equal("Here's your December overview.", model.SeasonalGreeting.SupportingText);
     }
 
     [Fact]
@@ -449,7 +516,6 @@ public class AuthorizationRegressionTests
         var model = Assert.IsType<DashboardViewModel>(result.Model);
 
         Assert.Null(model.SeasonalGreeting);
-        Assert.Null(model.SeasonalSupportingText);
     }
 
     [Fact]
@@ -642,13 +708,17 @@ public class AuthorizationRegressionTests
             return user;
         }
 
-        public EmployeesController CreateEmployeesController(IdentityUser user)
+        public EmployeesController CreateEmployeesController(
+            IdentityUser user,
+            IPayrollCsvExportService? payrollService = null)
         {
             var controller = new EmployeesController(
                 Context,
                 UserManager,
                 _scope.ServiceProvider.GetRequiredService<IEmployeeService>(),
-                _scope.ServiceProvider.GetRequiredService<IPayrollCsvExportService>());
+                payrollService ??
+                    _scope.ServiceProvider.GetRequiredService<IPayrollCsvExportService>(),
+                NullLogger<EmployeesController>.Instance);
             ConfigureController(controller, user, "Employees");
             return controller;
         }
@@ -847,6 +917,15 @@ public class AuthorizationRegressionTests
         public void SaveTempData(HttpContext context, IDictionary<string, object> values)
         {
         }
+    }
+
+    private sealed class FailingPayrollCsvExportService : IPayrollCsvExportService
+    {
+        public Task<PayrollCsvExport> CreateDepartmentExportAsync(
+            int departmentId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromException<PayrollCsvExport>(
+                new InvalidOperationException("database secret details"));
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

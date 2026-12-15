@@ -12,6 +12,8 @@ public sealed class WorkLogService(
     TimeProvider timeProvider,
     ILogger<WorkLogService> logger) : IWorkLogService
 {
+    private static readonly TimeSpan MaximumClockedShift = TimeSpan.FromHours(24);
+
     public async Task<WorkLogOperationResult> CreateLogAsync(
         int employeeId,
         WorkLogFormViewModel model,
@@ -203,75 +205,76 @@ public sealed class WorkLogService(
             return ClockOutResult.NoActiveShift;
         }
 
-        var nowUtc = timeProvider.GetUtcNow();
-        var startedLocal = TimeZoneInfo.ConvertTime(
-            activeShift.StartedAtUtc,
-            timeProvider.LocalTimeZone);
-        var endedLocal = TimeZoneInfo.ConvertTime(nowUtc, timeProvider.LocalTimeZone);
-        var shiftDate = DateOnly.FromDateTime(startedLocal.DateTime);
-        if (shiftDate != DateOnly.FromDateTime(endedLocal.DateTime))
-        {
-            return ClockOutResult.DifferentLocalDay;
-        }
-
-        var elapsed = nowUtc - activeShift.StartedAtUtc;
+        var elapsed = timeProvider.GetUtcNow() - activeShift.StartedAtUtc;
         if (elapsed < TimeSpan.FromMinutes(1))
         {
             return ClockOutResult.TooShort;
         }
 
-        var startTime = TimeOnly.FromDateTime(startedLocal.DateTime);
-        var endTime = TimeOnly.FromDateTime(endedLocal.DateTime);
-        if (endTime <= startTime)
+        var durationWasCapped = elapsed > MaximumClockedShift;
+        var recordedDuration = durationWasCapped ? MaximumClockedShift : elapsed;
+        var startedLocal = TimeZoneInfo.ConvertTime(
+            activeShift.StartedAtUtc,
+            timeProvider.LocalTimeZone).DateTime;
+        var endedLocal = TimeZoneInfo.ConvertTime(
+            activeShift.StartedAtUtc + recordedDuration,
+            timeProvider.LocalTimeZone).DateTime;
+        if (endedLocal <= startedLocal ||
+            endedLocal - startedLocal != recordedDuration)
         {
             return ClockOutResult.InvalidLocalTimeRange;
         }
 
-        var recordedDuration = endTime - startTime;
-        if (recordedDuration != elapsed)
-        {
-            return ClockOutResult.InvalidLocalTimeRange;
-        }
-
-        if (breakDurationMinutes > elapsed.TotalMinutes ||
-            breakDurationMinutes > recordedDuration.TotalMinutes)
+        if (breakDurationMinutes > recordedDuration.TotalMinutes)
         {
             return ClockOutResult.BreakExceedsDuration;
         }
 
+        var workLogs = CreateClockOutWorkLogs(
+            employeeId,
+            startedLocal,
+            endedLocal,
+            breakDurationMinutes,
+            out var unallocatedBreakMinutes);
+        if (unallocatedBreakMinutes > 0)
+        {
+            return ClockOutResult.BreakExceedsDuration;
+        }
+
+        var firstDate = DateOnly.FromDateTime(startedLocal);
+        var lastDate = DateOnly.FromDateTime(endedLocal);
         var employee = await context.Employees
-            .Include(item => item.WorkLogs.Where(workLog => workLog.Date == shiftDate))
+            .Include(item => item.WorkLogs.Where(workLog =>
+                workLog.Date >= firstDate && workLog.Date <= lastDate))
             .SingleOrDefaultAsync(item => item.Id == employeeId, cancellationToken);
         if (employee is null)
         {
             return ClockOutResult.NoActiveShift;
         }
 
-        if (employee.HasShiftOverlap(shiftDate, startTime, endTime))
+        foreach (var workLog in workLogs)
         {
-            return ClockOutResult.OverlapsExistingWorkLog;
-        }
+            workLog.Employee = employee;
+            if (employee.HasShiftOverlap(
+                    workLog.Date,
+                    workLog.StartTime,
+                    workLog.EndTime))
+            {
+                return ClockOutResult.OverlapsExistingWorkLog;
+            }
 
-        var workLog = new WorkLog
-        {
-            EmployeeId = employee.Id,
-            Employee = employee,
-            Date = shiftDate,
-            StartTime = startTime,
-            EndTime = endTime,
-            BreakDurationMinutes = breakDurationMinutes
-        };
-        if (!Validator.TryValidateObject(
-                workLog,
-                new ValidationContext(workLog),
-                [],
-                validateAllProperties: true))
-        {
-            return ClockOutResult.BreakExceedsDuration;
+            if (!Validator.TryValidateObject(
+                    workLog,
+                    new ValidationContext(workLog),
+                    [],
+                    validateAllProperties: true))
+            {
+                return ClockOutResult.BreakExceedsDuration;
+            }
         }
 
         context.ActiveShifts.Remove(activeShift);
-        context.WorkLogs.Add(workLog);
+        context.WorkLogs.AddRange(workLogs);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -280,7 +283,9 @@ public sealed class WorkLogService(
                 await transaction.CommitAsync(cancellationToken);
             }
 
-            return ClockOutResult.Saved;
+            return durationWasCapped
+                ? ClockOutResult.SavedWithDurationCap
+                : ClockOutResult.Saved;
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -290,7 +295,10 @@ public sealed class WorkLogService(
             }
 
             context.Entry(activeShift).State = EntityState.Detached;
-            context.Entry(workLog).State = EntityState.Detached;
+            foreach (var workLog in workLogs)
+            {
+                context.Entry(workLog).State = EntityState.Detached;
+            }
             return ClockOutResult.NoActiveShift;
         }
         catch (DbUpdateException exception)
@@ -301,13 +309,52 @@ public sealed class WorkLogService(
             }
 
             context.Entry(activeShift).State = EntityState.Detached;
-            context.Entry(workLog).State = EntityState.Detached;
+            foreach (var workLog in workLogs)
+            {
+                context.Entry(workLog).State = EntityState.Detached;
+            }
             logger.LogError(
                 exception,
                 "Could not save the clocked-out shift for employee {EmployeeId}.",
                 employeeId);
             return ClockOutResult.SaveFailed;
         }
+    }
+
+    private static List<WorkLog> CreateClockOutWorkLogs(
+        int employeeId,
+        DateTime startedLocal,
+        DateTime endedLocal,
+        int breakDurationMinutes,
+        out int unallocatedBreakMinutes)
+    {
+        var workLogs = new List<WorkLog>();
+        var remainingBreakMinutes = breakDurationMinutes;
+        var cursor = startedLocal;
+        while (cursor < endedLocal)
+        {
+            var nextMidnight = cursor.Date.AddDays(1);
+            var segmentEnd = endedLocal < nextMidnight ? endedLocal : nextMidnight;
+            var startTime = TimeOnly.FromDateTime(cursor);
+            var endTime = segmentEnd == nextMidnight
+                ? TimeOnly.MaxValue
+                : TimeOnly.FromDateTime(segmentEnd);
+            var segmentMinutes = (int)Math.Floor((endTime - startTime).TotalMinutes);
+            var segmentBreakMinutes = Math.Min(remainingBreakMinutes, segmentMinutes);
+            workLogs.Add(new WorkLog
+            {
+                EmployeeId = employeeId,
+                Date = DateOnly.FromDateTime(cursor),
+                StartTime = startTime,
+                EndTime = endTime,
+                BreakDurationMinutes = segmentBreakMinutes
+            });
+            remainingBreakMinutes -= segmentBreakMinutes;
+            cursor = segmentEnd;
+        }
+
+        unallocatedBreakMinutes = remainingBreakMinutes;
+        return workLogs;
     }
 
     private async Task<IDbContextTransaction?> BeginTransactionIfRelationalAsync(

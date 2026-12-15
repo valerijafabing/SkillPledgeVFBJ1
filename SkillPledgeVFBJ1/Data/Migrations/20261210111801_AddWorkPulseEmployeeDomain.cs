@@ -126,7 +126,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                 newName: "TotalVacationDays");
 
             migrationBuilder.Sql(
-                "EXEC sp_rename N'[dbo].[Employees].[PK_EmployeeProfiles]', N'PK_Employees', N'OBJECT';");
+                "EXEC sp_rename N'[dbo].[Employees].[PK_EmployeeProfiles]', N'PK_Employees', N'INDEX';");
 
             migrationBuilder.AddColumn<int>(
                 name: "DepartmentId",
@@ -288,7 +288,7 @@ namespace SkillPledgeVFBJ1.Data.Migrations
                 table: "Employees",
                 newName: "TotalLeaveDays");
             migrationBuilder.Sql(
-                "EXEC sp_rename N'[dbo].[Employees].[PK_Employees]', N'PK_EmployeeProfiles', N'OBJECT';");
+                "EXEC sp_rename N'[dbo].[Employees].[PK_Employees]', N'PK_EmployeeProfiles', N'INDEX';");
             migrationBuilder.RenameColumn(
                 name: "EmployeeId",
                 table: "WorkLogs",

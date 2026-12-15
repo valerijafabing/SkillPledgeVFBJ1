@@ -7,4 +7,4 @@
         _ => "text-bg-warning"
     };
 }
-<span class="badge @badgeClass">@Model</span>
+<span class="badge @badgeClass">@(Model == SkillPledgeVFBJ1.Models.LeaveStatus.Rejected ? "Denied" : Model.ToString())</span>

@@ -1,0 +1,93 @@
+@model SkillPledgeVFBJ1.ViewModels.DepartmentWorkingHoursViewModel
+@{
+    ViewData["Title"] = "Department working hours";
+    var invariantCulture = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<section class="wp-panel" aria-labelledby="working-hours-title">
+    <div class="wp-section-heading">
+        <div>
+            <p class="wp-dashboard-kicker">@Model.DepartmentName</p>
+            <h1 id="working-hours-title">Working hours · @Model.ReportingPeriod</h1>
+        </div>
+        <form asp-action="WorkingHours" method="get" class="d-flex gap-2 align-items-end">
+            <div>
+                <label for="year" class="form-label">Year</label>
+                <input id="year" name="year" type="number" min="1" max="9998" value="@Model.Year"
+                       class="form-control" />
+            </div>
+            <div>
+                <label for="month" class="form-label">Month</label>
+                <select id="month" name="month" class="form-select">
+                    @for (var month = 1; month <= 12; month++)
+                    {
+                        <option value="@month" selected="@(month == Model.Month)">
+                            @System.Globalization.CultureInfo.GetCultureInfo("en-US").DateTimeFormat.GetMonthName(month)
+                        </option>
+                    }
+                </select>
+            </div>
+            <button type="submit" class="btn btn-accent">View</button>
+        </form>
+    </div>
+
+    <div class="wp-stat-grid mb-4" aria-label="Department hours summary">
+        <article class="card wp-stat-card">
+            <div class="card-body">
+                <p class="wp-stat-label">Regular hours</p>
+                <p class="wp-stat-value">@Model.TotalRegularHours.ToString("0.##", invariantCulture) <span>h</span></p>
+            </div>
+        </article>
+        <article class="card wp-stat-card wp-stat-card-overtime">
+            <div class="card-body">
+                <p class="wp-stat-label">Overtime hours</p>
+                <p class="wp-stat-value">@Model.TotalOvertimeHours.ToString("0.##", invariantCulture) <span>h</span></p>
+            </div>
+        </article>
+    </div>
+
+    @if (Model.WorkLogs.Count == 0)
+    {
+        <p class="text-muted mb-0">No work hours were recorded for this department and month.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <caption class="visually-hidden">Department work logs for @Model.ReportingPeriod</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Employee</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Start</th>
+                        <th scope="col">End</th>
+                        <th scope="col">Break</th>
+                        <th scope="col">Regular</th>
+                        <th scope="col">Overtime</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.WorkLogs)
+                    {
+                        <tr>
+                            <td>@log.EmployeeName</td>
+                            <td>@log.Date.ToString("MMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</td>
+                            <td>@log.StartTime.ToString("HH:mm")</td>
+                            <td>@log.EndTime.ToString("HH:mm")</td>
+                            <td>@log.BreakDurationMinutes min</td>
+                            <td>@log.RegularHours.ToString("0.##", invariantCulture) h</td>
+                            <td>@log.OvertimeHours.ToString("0.##", invariantCulture) h</td>
+                            <td>
+                                <a asp-action="Timesheet" asp-route-id="@log.EmployeeId"
+                                   asp-route-year="@Model.Year" asp-route-month="@Model.Month">
+                                    View timesheet
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

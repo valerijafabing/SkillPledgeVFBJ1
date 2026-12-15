@@ -44,8 +44,13 @@ public class DashboardController(
         ViewData["SeasonalThemeAvailable"] = seasonalThemeAvailable;
         if (seasonalThemeAvailable)
         {
-            model.SeasonalGreeting = $"Season's greetings, {model.Employee.FirstName}.";
-            model.SeasonalSupportingText = "Here's your December overview.";
+            model.SeasonalGreeting = new SeasonalGreetingViewModel
+            {
+                FirstName = model.Employee.FirstName,
+                Kicker = $"Your workspace · {model.Employee.DepartmentName}",
+                SupportingText = "Here's your December overview.",
+                ShowYearSummaryLink = true
+            };
         }
 
         model.ShiftClock.IsVisible = model.IsWidgetVisible("shift");
@@ -77,6 +82,22 @@ public class DashboardController(
             profile.EmployeeId,
             selectedYear);
         return model is null ? NotFound() : View(model);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "Employee")]
+    public async Task<IActionResult> WorkingHours(int? year, int? month)
+    {
+        var profile = await EmployeeAccess.GetCurrentProfileAsync(context, userManager, User);
+        if (profile is null)
+        {
+            return NotFound();
+        }
+
+        return RedirectToAction(
+            "Timesheet",
+            "Employees",
+            new { id = profile.EmployeeId, year, month });
     }
 
     [HttpPost]
@@ -127,9 +148,9 @@ public class DashboardController(
         var message = result switch
         {
             ClockOutResult.Saved => "Your shift was saved to your work logs.",
+            ClockOutResult.SavedWithDurationCap =>
+                "Your shift exceeded the 24-hour limit. The first 24 hours were split across the work-log dates and saved; any additional time was not recorded.",
             ClockOutResult.NoActiveShift => "There is no active shift to clock out.",
-            ClockOutResult.DifferentLocalDay =>
-                "This shift started on a different day. Overnight shifts cannot be saved; the active clock-in has been kept.",
             ClockOutResult.TooShort =>
                 "A shift must be at least one minute long. Your active clock-in has been kept.",
             ClockOutResult.InvalidLocalTimeRange =>
@@ -140,7 +161,9 @@ public class DashboardController(
                 "This shift overlaps with an existing work log. Your active clock-in has been kept.",
             _ => "The shift could not be saved. Please try again; your active clock-in has been kept."
         };
-        SetClockMessage(message, isError: result != ClockOutResult.Saved);
+        SetClockMessage(
+            message,
+            isError: result is not (ClockOutResult.Saved or ClockOutResult.SavedWithDurationCap));
         return RedirectToDashboard();
     }
 

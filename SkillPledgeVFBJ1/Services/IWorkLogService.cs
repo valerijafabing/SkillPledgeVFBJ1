@@ -40,8 +40,8 @@ public enum ClockInResult
 public enum ClockOutResult
 {
     Saved,
+    SavedWithDurationCap,
     NoActiveShift,
-    DifferentLocalDay,
     TooShort,
     InvalidLocalTimeRange,
     BreakExceedsDuration,

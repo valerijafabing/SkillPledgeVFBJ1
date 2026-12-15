@@ -196,7 +196,7 @@
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-people"></use></svg>
                             <span>Employees</span>
                         </a>
-                        <a class="wp-nav-link @NavClass("Employees", "Timesheet") @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="Employees" asp-action="Index" asp-route-sort="overtime">
+                        <a class="wp-nav-link @NavClass("Employees", "WorkingHours", "Timesheet") @NavClass("WorkLogs", "Create", "Edit", "Delete")" asp-controller="Employees" asp-action="WorkingHours">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-clock"></use></svg>
                             <span>Working Hours</span>
                         </a>
@@ -223,7 +223,7 @@
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-grid"></use></svg>
                             <span>Dashboard</span>
                         </a>
-                        <a class="wp-nav-link" asp-controller="Dashboard" asp-action="Index" asp-fragment="recent-work-heading">
+                        <a class="wp-nav-link @NavClass("Dashboard", "WorkingHours") @NavClass("Employees", "Timesheet")" asp-controller="Dashboard" asp-action="WorkingHours">
                             <svg class="wp-nav-icon" aria-hidden="true"><use href="#wp-icon-clock"></use></svg>
                             <span>My Working Hours</span>
                         </a>

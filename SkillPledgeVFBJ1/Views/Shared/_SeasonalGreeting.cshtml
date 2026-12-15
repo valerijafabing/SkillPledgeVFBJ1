@@ -1,0 +1,21 @@
+@model SkillPledgeVFBJ1.ViewModels.SeasonalGreetingViewModel
+@using SkillPledgeVFBJ1.Helpers
+
+<section class="wp-seasonal-banner" aria-labelledby="seasonal-greeting">
+    <div class="wp-seasonal-banner-copy">
+        <p class="wp-seasonal-kicker">@Model.Kicker</p>
+        <h1 id="seasonal-greeting">@SeasonalGreetingText.ForName(Model.FirstName)</h1>
+        <p class="wp-seasonal-support">@Model.SupportingText</p>
+        @if (Model.ShowYearSummaryLink)
+        {
+            <a asp-controller="Dashboard" asp-action="YourYear" class="wp-seasonal-year-link">
+                Explore your year at SkillPledge
+                <span aria-hidden="true">→</span>
+            </a>
+        }
+    </div>
+    <div class="wp-seasonal-snow" data-seasonal-snow aria-hidden="true"></div>
+    <svg class="wp-seasonal-sprig" viewBox="0 0 80 80" aria-hidden="true">
+        <path d="M12 68C32 55 45 39 61 12M26 57l-2-14m2 14 14-1M38 43l-2-14m2 14 14-2M50 29l-1-12m1 12 12-2" />
+    </svg>
+</section>
