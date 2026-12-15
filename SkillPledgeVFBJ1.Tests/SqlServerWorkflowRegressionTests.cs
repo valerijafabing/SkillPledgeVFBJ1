@@ -361,8 +361,9 @@ public class SqlServerWorkflowRegressionTests
                 secondEmployeeId = secondEmployee.Id;
                 departmentId = department.Id;
 
-                var firstStart = GetNextWeekday(TimeProvider.System.GetLocalNow().DateTime, 14);
+                var firstStart = GetPreviousWeekday(TimeProvider.System.GetLocalNow().DateTime, 14);
                 var secondStart = GetNextWeekday(TimeProvider.System.GetLocalNow().DateTime, 35);
+                Assert.True(firstStart < DateOnly.FromDateTime(TimeProvider.System.GetLocalNow().DateTime));
                 var approveRequest = CreatePendingRequest(firstEmployee.Id, leaveType.Id, firstStart);
                 var rejectRequest = CreatePendingRequest(secondEmployee.Id, leaveType.Id, secondStart);
                 var overlapRequest = CreatePendingRequest(secondEmployee.Id, leaveType.Id, firstStart);
@@ -400,12 +401,12 @@ public class SqlServerWorkflowRegressionTests
                 context.LeaveRequests.Remove(overlapRequest);
                 await context.SaveChangesAsync();
 
-                var approved = await ReviewAsManagerAsync(
+                var approveController = CreateManagerLeaveController(
                     scope.ServiceProvider,
-                    managerUser.Id,
-                    approveRequest.Id,
-                    rejectionReason: null);
+                    managerUser.Id);
+                var approved = await approveController.Approve(approveRequest.Id);
                 Assert.IsType<RedirectToActionResult>(approved);
+                Assert.Equal("Leave request approved.", approveController.TempData["StatusMessage"]);
 
                 var rejected = await ReviewAsManagerAsync(
                     scope.ServiceProvider,
@@ -546,6 +547,17 @@ public class SqlServerWorkflowRegressionTests
         while (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
         {
             date = date.AddDays(1);
+        }
+
+        return date;
+    }
+
+    private static DateOnly GetPreviousWeekday(DateTime dateTime, int daysBehind)
+    {
+        var date = DateOnly.FromDateTime(dateTime).AddDays(-daysBehind);
+        while (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+        {
+            date = date.AddDays(-1);
         }
 
         return date;

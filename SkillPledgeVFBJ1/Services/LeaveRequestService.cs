@@ -376,7 +376,8 @@ public sealed class LeaveRequestService(
             request.StartDate,
             request.EndDate,
             departmentOverlap,
-            request.Id);
+            request.Id,
+            allowPastStartDate: true);
         if (validationStatus != LeaveRequestOperationStatus.Succeeded)
         {
             if (validationStatus == LeaveRequestOperationStatus.DepartmentOverlap)
@@ -583,9 +584,10 @@ public sealed class LeaveRequestService(
         DateOnly startDate,
         DateOnly endDate,
         bool hasDepartmentOverlap,
-        int? excludeRequestId)
+        int? excludeRequestId,
+        bool allowPastStartDate = false)
     {
-        var dateStatus = ValidateRequestDates(startDate, endDate);
+        var dateStatus = ValidateRequestDates(startDate, endDate, allowPastStartDate);
         if (dateStatus != LeaveRequestOperationStatus.Succeeded)
         {
             return dateStatus;
@@ -612,14 +614,16 @@ public sealed class LeaveRequestService(
 
     private LeaveRequestOperationStatus ValidateRequestDates(
         DateOnly startDate,
-        DateOnly endDate)
+        DateOnly endDate,
+        bool allowPastStartDate = false)
     {
         if (endDate < startDate)
         {
             return LeaveRequestOperationStatus.InvalidDateRange;
         }
 
-        if (startDate < DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
+        if (!allowPastStartDate &&
+            startDate < DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
         {
             return LeaveRequestOperationStatus.StartDateInPast;
         }

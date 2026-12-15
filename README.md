@@ -33,7 +33,7 @@ The default LocalDB connection is machine-local and cannot be shared by other co
 - Manager leave review keeps the existing department-scoped approval, overlap and vacation-balance checks, and reviewer/time audit. The denial action is presented as **Deny**; the persisted status remains `Rejected` for compatibility.
 - Payroll export writes asynchronously to a UTF-8-BOM stream, returns an explicit CSV charset and filename, and logs/report errors without exposing exception details.
 - Working Hours now opens a department-scoped monthly overview for managers and the signed-in employee's own timesheet for employees.
-- During the configured seasonal window, both roles see the shared “Merry Christmas & Happy Holidays” greeting and a subtle falling-snow effect. Reduced-motion preferences disable the flakes; the existing navy, orange-gold and cream palette is retained.
+- During the configured seasonal window, both roles see the shared “Merry Christmas & Happy Holidays” greeting, a festive green sidebar with garland details, and falling snow. The theme is enabled by default in-season and can be turned off in the browser; reduced-motion preferences disable the flakes. Outside the seasonal theme, the navy, orange-gold and cream palette is retained.
 - Leave approvals are prioritized at the top of manager request lists and the approval dashboard remains visible while actionable requests exist, even if its widget preference is hidden. Review POST actions require the Manager role, include anti-forgery validation, and report overlap or validation errors through the shared alert UI. Approved leave changes the remaining balance; denied leave does not.
 - Employee OIB validation trims surrounding whitespace and accepts exactly 11 ASCII digits without checksum validation. The same rule is on the employee create model and entity model; there is currently no employee-profile edit page or endpoint.
 
@@ -48,10 +48,11 @@ Manual verification checklist:
 - Check the seasonal greeting and snow effect for both roles; enable reduced motion and confirm the flakes stop.
 - Confirm seasonal greeting/accent text is green while the navy, orange-gold and cream UI palette remains unchanged.
 - As a manager, approve one request and deny another, reload both manager and employee pages, and verify persisted statuses, audit information, and that only approved annual leave reduces the employee's remaining days.
+- Confirm an older pending request whose start date has passed can still be approved, unless it conflicts with another leave request or the employee's balance.
 - Create an employee using an 11-digit OIB (including surrounding whitespace) and confirm it is saved trimmed; try 10- and 12-digit values and confirm the exact-length validation message.
 
 ## Optional seasonal theme
 
 Configure the holiday window in `SkillPledgeVFBJ1/appsettings.json` under `SeasonalTheme`. The default inclusive window is December 1 through January 6; month/day ranges that cross the end of the year are supported. `Enabled` controls whether the option is available, and the server evaluates the configured dates using its local date.
 
-The theme is opt-in and its preference is stored in the user's browser. A saved preference cannot activate it outside the configured window. The existing employee dashboard year summary is reused; no separate seasonal calculations are introduced. If browser storage is unavailable or JavaScript is disabled, the regular theme remains active.
+The theme is enabled by default during the configured window and its opt-out preference is stored in the user's browser. A saved preference cannot activate it outside the configured window. The existing employee dashboard year summary is reused; no separate seasonal calculations are introduced. If browser storage is unavailable or JavaScript is disabled, the in-season theme remains active.

@@ -5,12 +5,12 @@
     const seasonalThemeState = document.querySelector("[data-seasonal-theme-state]");
     const seasonalThemePreferenceKey = "skillpledge-seasonal-theme";
     let preferenceStorage = null;
-    let seasonalThemeEnabled = false;
+    let seasonalThemeEnabled = seasonalThemeAvailable;
 
     try {
         preferenceStorage = window.localStorage;
         seasonalThemeEnabled = seasonalThemeAvailable &&
-            preferenceStorage.getItem(seasonalThemePreferenceKey) === "enabled";
+            preferenceStorage.getItem(seasonalThemePreferenceKey) !== "disabled";
     } catch {
         preferenceStorage = null;
     }
@@ -57,7 +57,7 @@
     });
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (seasonalThemeAvailable && !reducedMotion) {
+    if (seasonalThemeEnabled && !reducedMotion) {
         document.querySelectorAll("[data-seasonal-snow]").forEach(snowScene => {
             for (let index = 0; index < 32; index += 1) {
                 const duration = 5 + Math.random() * 8;
