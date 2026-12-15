@@ -138,6 +138,41 @@ public class AuthorizationRegressionTests
     }
 
     [Fact]
+    public async Task Manager_can_edit_employee_work_log_in_own_department()
+    {
+        await using var fixture = await AuthFixture.CreateAsync();
+        var workLog = new WorkLog
+        {
+            EmployeeId = fixture.Employee.Id,
+            Date = DateOnly.FromDateTime(DateTime.Today),
+            StartTime = new TimeOnly(8, 0),
+            EndTime = new TimeOnly(16, 0)
+        };
+        fixture.Context.WorkLogs.Add(workLog);
+        await fixture.Context.SaveChangesAsync();
+        var controller = fixture.CreateWorkLogsController(fixture.ManagerUser);
+
+        var result = Assert.IsType<RedirectToActionResult>(
+            await controller.Edit(new WorkLogFormViewModel
+            {
+                Id = workLog.Id,
+                Date = workLog.Date,
+                StartTime = new TimeOnly(9, 0),
+                EndTime = new TimeOnly(17, 0),
+                BreakDurationMinutes = 30,
+                Note = "Corrected by manager"
+            }));
+
+        Assert.Equal("Employees", result.ControllerName);
+        Assert.Equal("Details", result.ActionName);
+        Assert.Equal(fixture.Employee.Id, result.RouteValues!["id"]);
+        Assert.Equal(new TimeOnly(9, 0), workLog.StartTime);
+        Assert.Equal(new TimeOnly(17, 0), workLog.EndTime);
+        Assert.Equal(30, workLog.BreakDurationMinutes);
+        Assert.Equal("Corrected by manager", workLog.Note);
+    }
+
+    [Fact]
     public async Task Manager_cannot_select_another_departments_leave_calendar()
     {
         await using var fixture = await AuthFixture.CreateAsync();
